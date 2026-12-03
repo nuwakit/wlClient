@@ -60,7 +60,7 @@
     <string name="mandate_stats_loading_title">正在统计盟主令</string>
     <string name="mandate_stats_loading_msg">枚举持有清单并读取每枚外观（玉色 × 挂件）…</string>
     <string name="mandate_stats_grid_title">36 种组合分布（玉色 × 挂件）</string>
-    <string name="mandate_stats_corner">玉色 / 挂件</string>
+    <string name="mandate_stats_corner">组合</string>
     <string name="mandate_stats_total_fmt">当前持有合计 %1$d 枚</string>
     <string name="mandate_stats_jade_hint">行＝玉色，列＝挂件；数字为该组合持有枚数</string>
     <string name="mandate_stats_appearance_pending">部分盟主令外观数据未就绪，已单独列出，不并入网格</string>
