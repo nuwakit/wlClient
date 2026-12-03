@@ -44,6 +44,24 @@ public class ArenaConfig {
     public static final String MANDATE_NFT_ADDR = "0xfffe850fd170625a8f816a731b9b278cc161aaaa";
 
     /**
+     * 盟主令 36 种组合的「玉色」维（下标即 {@code appearance(uint256)} 返回的第一个字，0~5）。
+     *
+     * <p>来源链上实证：对已知样本 0x8fAC… 的持有逐枚调 appearance，返回 (word0=玉色索引,word1=挂件索引)，
+     * 与官网 36 宫格图交叉核对（#11446=(0,5)白玉·承云、#11447=(5,3)烟紫·藏卷、#11448=(4,2)霜青·守信、
+     * #75643=(3,0)黄玉·藏锋，四样本全中），故索引→中文名以本数组为准。勿改顺序，改了统计网格整列错位。</p>
+     */
+    public static final String[] MANDATE_JADE_NAMES = {
+            "白玉", "青玉", "墨玉", "黄玉", "霜青", "烟紫"
+    };
+    /**
+     * 盟主令 36 种组合的「挂件」维（下标即 {@code appearance(uint256)} 返回的第二个字，0~5）。
+     * 与 {@link #MANDATE_JADE_NAMES} 同批链上实证，交叉样本一致，勿改顺序。
+     */
+    public static final String[] MANDATE_PENDANT_NAMES = {
+            "藏锋", "载酒", "守信", "藏卷", "破阵", "承云"
+    };
+
+    /**
      * Gas 币：本链的手续费是一枚 ERC20（Dai Stablecoin）。
      *
      * <p>eth_getBalance 与它的 balanceOf 完全相等，但原生 value 转账会被节点按「余额不足」拒绝，
@@ -327,6 +345,11 @@ public class ArenaConfig {
     public static final BigInteger GAS_LIMIT_CLAIM_FUZE = BigInteger.valueOf(1_000_000);
     /** 普通 ERC20 transfer（批量转账收款方入账等场景） */
     public static final BigInteger GAS_LIMIT_ERC20_TRANSFER = BigInteger.valueOf(100000);
+    /**
+     * 盟主令（ChampionMandate）单笔 transferFrom 的 gas 上限：标准 ERC721 转账约 60~80k，
+     * 该合约 transfer 还带按期货泽挂钩写入，取 150k 留余量；gasLimit 只是上限，实际按 gasUsed 扣费。
+     */
+    public static final BigInteger GAS_LIMIT_MANDATE_TRANSFER = BigInteger.valueOf(150_000);
     /**
      * 拜师（FunLineageRegistry.bind(address master)）的 gas 上限：
      * 实测链上真实 bind 交易 gasUsed = 53,134，取 150k 留近 3 倍余量。

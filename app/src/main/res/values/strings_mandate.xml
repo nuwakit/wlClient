@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 盟主令管理（菜单组 + 支付方/接收方/批量盟主令/统计四页）的全部外化文案。
+     照抄归集管理结构，文案里凡「归集」处按语义改「盟主令」；盟主令是按枚整体转出，无阈值概念。 -->
+<resources>
+
+    <!-- 菜单与页面标题 -->
+    <string name="title_mandate_manage">盟主令管理</string>
+    <string name="title_mandate_payer_manage">盟主令支付方</string>
+    <string name="title_mandate_receiver_manage">盟主令接收方</string>
+    <string name="title_batch_mandate">批量盟主令</string>
+    <string name="title_mandate_stats">盟主令统计</string>
+
+    <!-- 无障碍描述 -->
+    <string name="cd_mandate_import_key">导入私钥</string>
+    <string name="cd_add_mandate_receiver">新增盟主令接收方</string>
+    <string name="cd_mandate_query_stats">查看盟主令分类统计</string>
+
+    <!-- 导入私钥弹窗（盟主令支付方来源：私钥管理列表） -->
+    <string name="mandate_import_title">导入私钥</string>
+    <string name="mandate_import_pick_label">选择要导入的账号</string>
+    <string name="mandate_import_subtitle">从私钥管理列表选择账号；带入其分组建立盟主令支付方引用，不复制私钥、不影响原列表</string>
+    <string name="mandate_import_empty">暂无可导入的私钥，请先到私钥管理添加</string>
+    <string name="mandate_import_state_done">已导入</string>
+    <string name="mandate_import_btn">导入所选</string>
+    <string name="mandate_import_none_selected">请先勾选要导入的私钥</string>
+    <string name="mandate_import_saved_fmt">成功导入 %1$d 个盟主令支付方</string>
+    <string name="mandate_import_all_exists">所选私钥均已导入过，无新增</string>
+    <string name="mandate_key_no_addr">地址缺失，请先在私钥管理补全</string>
+
+    <!-- 盟主令支付方页（每号展示持有的盟主令枚数） -->
+    <string name="mandate_payer_empty_title">暂无盟主令支付方</string>
+    <string name="mandate_payer_empty_msg">点右上角「导入私钥」从私钥管理列表添加账号</string>
+    <string name="mandate_payer_go_import">去导入私钥</string>
+    <string name="mandate_payer_edit_title">编辑支付方</string>
+    <string name="mandate_payer_edit_subtitle">仅修改编号与分组，私钥引用与启用状态不变</string>
+    <string name="mandate_payer_delete_title">删除支付方？</string>
+    <string name="mandate_payer_delete_msg_fmt">确定删除盟主令支付方「%1$s」（%2$s）？私钥管理里的原记录不受影响</string>
+    <!-- 每行下方回填的持有枚数：查询中/查回/查失败三态，未查回不伪造 0 -->
+    <string name="mandate_payer_count_fmt">盟主令 %1$d 枚</string>
+    <string name="mandate_payer_count_loading">盟主令查询中…</string>
+    <string name="mandate_payer_count_failed">盟主令 --</string>
+
+    <!-- 盟主令接收方页（主接收方 = 批量盟主令唯一收款方；行「查看」进 36 组合统计） -->
+    <string name="mandate_receiver_pill">主接收方</string>
+    <string name="mandate_label_set_master">设为主接收方（批量盟主令的唯一收款方）</string>
+    <string name="mandate_receiver_empty">暂无接收方，点右下角「+」添加</string>
+    <string name="mandate_add_title">新增接收方</string>
+    <string name="mandate_edit_title">编辑接收方</string>
+    <string name="mandate_edit_subtitle">改编号、分组与地址；第一条接收方自动成为主接收方</string>
+    <string name="mandate_hint_address">收款地址（0x 开头 40 位十六进制）</string>
+    <string name="mandate_receiver_delete_title">删除接收方？</string>
+    <string name="mandate_receiver_delete_msg_fmt">确定删除接收方 %1$s？若它是主接收方，主接收方将被清空</string>
+    <string name="mandate_set_master_done">已设为主接收方</string>
+    <string name="mandate_master_cleared_on_delete">已删除主接收方，请重新指定</string>
+    <string name="mandate_receiver_held_fmt">持有 %1$d 枚</string>
+    <string name="mandate_receiver_note">盟主令按枚整体转给主接收方，无金额阈值概念；点行尾「查看」看该地址的 36 组合分类统计。</string>
+
+    <!-- 盟主令 36 组合统计页（接收方「查看」进入） -->
+    <string name="mandate_stats_subtitle_fmt">%1$s · 盟主令分类统计</string>
+    <string name="mandate_stats_loading_title">正在统计盟主令</string>
+    <string name="mandate_stats_loading_msg">枚举持有清单并读取每枚外观（玉色 × 挂件）…</string>
+    <string name="mandate_stats_grid_title">36 种组合分布（玉色 × 挂件）</string>
+    <string name="mandate_stats_corner">玉色 / 挂件</string>
+    <string name="mandate_stats_total_fmt">当前持有合计 %1$d 枚</string>
+    <string name="mandate_stats_jade_hint">行＝玉色，列＝挂件；数字为该组合持有枚数</string>
+    <string name="mandate_stats_appearance_pending">部分盟主令外观数据未就绪，已单独列出，不并入网格</string>
+    <string name="mandate_stats_empty_title">暂无盟主令</string>
+    <string name="mandate_stats_empty_msg">该地址当前没有持有盟主令</string>
+    <string name="mandate_stats_failed_title">统计失败</string>
+    <string name="mandate_stats_failed_fmt">读取链上数据失败：%1$s</string>
+    <string name="mandate_stats_pending_ids_fmt">外观未取到 %1$d 枚</string>
+
+    <!-- 3 种熔炼玩法说明（来源官方玩法图：集齐不同数量可熔炼，满 36 必出，另有隐藏款） -->
+    <string name="mandate_fuse_title">熔炼玩法</string>
+    <string name="mandate_fuse_intro">集齐指定数量的盟主令可熔炼，按凑齐的枚数决定熔炼产出：</string>
+    <string name="mandate_fuse_1">三五望月 · 集齐 15 枚可熔炼，产出 1/3</string>
+    <string name="mandate_fuse_2">二十八宿 · 集齐 28 枚可熔炼，产出 2/3</string>
+    <string name="mandate_fuse_3">三十六宫春 · 集齐 36 枚必成，产出 1</string>
+    <string name="mandate_fuse_hidden">另有隐藏款「无极佩」，非凑满常规组合所得</string>
+
+    <!-- 36 宫格交互：单格枚数落档显眼色 + 单格选中变背景 + 同炉共铸本地预览 -->
+    <string name="mandate_fuse_legend">格内枚数：≥15 绿·≥28 橙·≥36 红；每次仅选一个格子（点选变蓝、再点取消），同炉共铸针对该格子对应的盟主令，暂不支持批量同炉</string>
+    <string name="btn_mandate_fuse">同炉共铸</string>
+    <string name="mandate_fuse_preview_title">同炉共铸预览</string>
+    <string name="mandate_fuse_preview_body_fmt">共铸范围（选中格子）：%1$d 个组合·合计 %2$d 枚\n当前档位：%3$s</string>
+    <string name="mandate_fuse_preview_empty">选中范围内暂无持有枚数</string>
+    <string name="mandate_fuse_tier_15">已达「三五望月」·满 15 枚产出 1/3</string>
+    <string name="mandate_fuse_tier_28">已达「二十八宿」·满 28 枚产出 2/3</string>
+    <string name="mandate_fuse_tier_36">已达「三十六宫春」·满 36 枚必成</string>
+    <string name="mandate_fuse_tier_none">合计 %1$d 枚，尚未达 15 枚熔炼门槛</string>
+    <string name="mandate_fuse_local_note">\n（仅本地选组预览，未发起链上熔炼交易）</string>
+
+    <!-- 批量盟主令页（把选中支付方持有的 NFT 转给主接收方） -->
+    <string name="batch_mandate_receiver_label">主接收方</string>
+    <string name="batch_mandate_receiver_unset">未设置</string>
+    <string name="batch_mandate_no_receiver">未设置主接收方，请先到盟主令接收方管理指定</string>
+    <string name="batch_mandate_go_receiver">去设置接收方</string>
+    <string name="batch_mandate_total_short">预计转出</string>
+    <string name="batch_mandate_total_fmt">共 %1$d 枚</string>
+    <string name="batch_mandate_state_loading_title">正在准备盟主令转出清单</string>
+    <string name="batch_mandate_state_loading_msg">读取名单并查询各支付方持有的盟主令…</string>
+    <string name="batch_mandate_state_empty_title">暂无可转出的支付方</string>
+    <string name="batch_mandate_state_empty_msg">请先到「盟主令支付方」导入私钥并启用账号</string>
+    <string name="batch_mandate_go_payer">去导入支付方</string>
+    <string name="batch_mandate_detail_title">盟主令转出明细</string>
+    <string name="batch_mandate_detail_count_fmt">%1$d 个支付方 · 合计 %2$d 枚</string>
+    <string name="batch_mandate_running">转出中…</string>
+    <string name="batch_mandate_querying">查询中…</string>
+    <string name="batch_mandate_row_count_fmt">持有 %1$d 枚</string>
+    <string name="batch_mandate_row_transfer_fmt">转出 %1$d 枚</string>
+    <string name="batch_mandate_row_none">无盟主令</string>
+    <string name="btn_batch_mandate_confirm">开始转出</string>
+    <string name="batch_mandate_nothing">所有支付方都没有可转出的盟主令</string>
+    <string name="batch_mandate_result_title">转出结果</string>
+    <string name="batch_mandate_done_fmt">转出完成：成功 %1$d 笔，失败 %2$d 笔</string>
+    <string name="batch_mandate_cancelled_log">⚠ 已取消，剩余账号未转出</string>
+    <string name="batch_mandate_manage_hint">支付方在盟主令支付方管理里维护</string>
+    <string name="cd_manage_mandate_payer">去盟主令支付方管理</string>
+    <string name="batch_mandate_confirm_title">确认批量转出盟主令？</string>
+    <string name="batch_mandate_confirm_msg">将把 %1$d 个支付方持有的共 %2$d 枚盟主令转入主接收方。每枚一笔 transferFrom，需各号私钥签名并消耗 DAI 手续费，请确认。</string>
+
+</resources>

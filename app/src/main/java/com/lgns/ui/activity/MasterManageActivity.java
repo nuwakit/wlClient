@@ -337,8 +337,8 @@ public class MasterManageActivity extends BaseActivity implements PayerAdapter.L
     }
 
     /**
-     * 行尾「转账记录」图标：跳到该师傅地址的链上转账列表页。
-     * 只传地址与展示名，列表页自己走只读接口取数。
+     * 行尾「查看」图标：跳到该师傅的徒弟汇总统计页（不再是转账记录）。
+     * 只传地址与展示名，统计页自己走只读接口逐个 masterOf 命中取数。
      */
     @Override
     public void onQueryTransfers(PayerItem item) {
@@ -346,9 +346,9 @@ public class MasterManageActivity extends BaseActivity implements PayerAdapter.L
             Toast.makeText(this, R.string.txn_no_address, Toast.LENGTH_SHORT).show();
             return;
         }
-        Intent intent = new Intent(this, TransferListActivity.class);
-        intent.putExtra(TransferListActivity.EXTRA_ADDRESS, item.address);
-        intent.putExtra(TransferListActivity.EXTRA_LABEL, item.label());
+        Intent intent = new Intent(this, MasterDiscipleStatsActivity.class);
+        intent.putExtra(MasterDiscipleStatsActivity.EXTRA_ADDRESS, item.address);
+        intent.putExtra(MasterDiscipleStatsActivity.EXTRA_LABEL, item.label());
         startActivity(intent);
     }
 

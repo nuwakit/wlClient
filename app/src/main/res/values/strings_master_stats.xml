@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 师傅管理「查看」→ 徒弟汇总统计页（MasterDiscipleStatsActivity）的全部外化文案。
+     链上只有 masterOf(门徒)→师傅，无反查徒弟列表，故基于 App 门徒名单逐个 masterOf 命中计数。 -->
+<resources>
+
+    <string name="master_stats_title">徒弟统计</string>
+    <string name="master_stats_disciple_label">徒弟数量</string>
+    <string name="master_stats_lineage_label">师徒分成合计（可领）</string>
+    <string name="master_stats_lineage_note">该师傅当前链上可领取的师徒分成，按昨日战果与今日场次折算</string>
+    <string name="master_stats_scope_note">统计口径：仅本 App「门徒管理」名单里、链上已拜入该师傅名下的账号；链上不暴露「某师傅的全部徒弟」，故非本名单内的徒弟不计。</string>
+    <string name="master_stats_empty_title">暂无统计</string>
+    <string name="master_stats_no_apprentice">门徒名单为空，或尚无门徒拜入该师傅名下</string>
+    <string name="master_stats_disciple_count_fmt">%1$d 人</string>
+    <string name="master_stats_lineage_value_fmt">%1$s fLGNS</string>
+    <string name="master_stats_dial_fail">节点连接失败，请稍后重试</string>
+    <string name="master_stats_query_fail_fmt">部分门徒拜师状态查询失败：%1$s</string>
+    <string name="master_stats_lineage_unavailable">师徒分成查询失败</string>
+
+</resources>

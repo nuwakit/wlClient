@@ -16,12 +16,15 @@ import com.lgns.ui.activity.AddressManageActivity;
 import com.lgns.ui.activity.BatchApprenticeActivity;
 import com.lgns.ui.activity.BatchCollectActivity;
 import com.lgns.ui.activity.BatchGasFundActivity;
+import com.lgns.ui.activity.BatchMandateActivity;
 import com.lgns.ui.activity.BatchTransferActivity;
 import com.lgns.ui.activity.CollectAddressManageActivity;
 import com.lgns.ui.activity.CollectPayerManageActivity;
 import com.lgns.ui.activity.DiscipleManageActivity;
 import com.lgns.ui.activity.GroupManageActivity;
 import com.lgns.ui.activity.MainActivity;
+import com.lgns.ui.activity.MandatePayerManageActivity;
+import com.lgns.ui.activity.MandateReceiverManageActivity;
 import com.lgns.ui.activity.MasterManageActivity;
 import com.lgns.ui.activity.PayerManageActivity;
 import com.lgns.ui.activity.PrivateKeyManageActivity;
@@ -83,6 +86,9 @@ public class MainMenuHelper {
             R.id.menu_disciple_manage,
             R.id.menu_master_manage,
             R.id.menu_batch_apprentice,
+            R.id.menu_mandate_payer_manage,
+            R.id.menu_mandate_receiver_manage,
+            R.id.menu_batch_mandate,
             R.id.menu_sys_config,
     };
 
@@ -152,12 +158,15 @@ public class MainMenuHelper {
         final ImageView collectArrow = popView.findViewById(R.id.iv_collect_arrow);
         final View apprenticeChildren = popView.findViewById(R.id.menu_apprentice_children);
         final ImageView apprenticeArrow = popView.findViewById(R.id.iv_apprentice_arrow);
+        final View mandateChildren = popView.findViewById(R.id.menu_mandate_children);
+        final ImageView mandateArrow = popView.findViewById(R.id.iv_mandate_arrow);
 
         // 折叠态箭头朝右(-90°)，展开态朝下
         rechargeArrow.setRotation(-90f);
         transferArrow.setRotation(-90f);
         collectArrow.setRotation(-90f);
         apprenticeArrow.setRotation(-90f);
+        mandateArrow.setRotation(-90f);
 
         popView.findViewById(R.id.menu_recharge_group).setOnClickListener(v -> {
             boolean expand = rechargeChildren.getVisibility() != View.VISIBLE;
@@ -166,6 +175,7 @@ public class MainMenuHelper {
                 setExpanded(transferChildren, transferArrow, false);
                 setExpanded(collectChildren, collectArrow, false);
                 setExpanded(apprenticeChildren, apprenticeArrow, false);
+                setExpanded(mandateChildren, mandateArrow, false);
             }
             resizePopup();
         });
@@ -177,6 +187,7 @@ public class MainMenuHelper {
                 setExpanded(rechargeChildren, rechargeArrow, false);
                 setExpanded(collectChildren, collectArrow, false);
                 setExpanded(apprenticeChildren, apprenticeArrow, false);
+                setExpanded(mandateChildren, mandateArrow, false);
             }
             resizePopup();
         });
@@ -188,6 +199,7 @@ public class MainMenuHelper {
                 setExpanded(rechargeChildren, rechargeArrow, false);
                 setExpanded(transferChildren, transferArrow, false);
                 setExpanded(apprenticeChildren, apprenticeArrow, false);
+                setExpanded(mandateChildren, mandateArrow, false);
             }
             resizePopup();
         });
@@ -199,6 +211,19 @@ public class MainMenuHelper {
                 setExpanded(rechargeChildren, rechargeArrow, false);
                 setExpanded(transferChildren, transferArrow, false);
                 setExpanded(collectChildren, collectArrow, false);
+                setExpanded(mandateChildren, mandateArrow, false);
+            }
+            resizePopup();
+        });
+
+        popView.findViewById(R.id.menu_mandate_group).setOnClickListener(v -> {
+            boolean expand = mandateChildren.getVisibility() != View.VISIBLE;
+            setExpanded(mandateChildren, mandateArrow, expand);
+            if (expand) {
+                setExpanded(rechargeChildren, rechargeArrow, false);
+                setExpanded(transferChildren, transferArrow, false);
+                setExpanded(collectChildren, collectArrow, false);
+                setExpanded(apprenticeChildren, apprenticeArrow, false);
             }
             resizePopup();
         });
@@ -276,6 +301,27 @@ public class MainMenuHelper {
         popView.findViewById(R.id.menu_batch_apprentice).setOnClickListener(v -> {
             activity.setRefreshLocalOnlyOnResume();
             activity.startActivity(new Intent(activity, BatchApprenticeActivity.class));
+            dismissPopup();
+        });
+
+        // ---- 盟主令管理子项：与归集同构的多对一 NFT 转出，名单都是独立账本 ----
+        popView.findViewById(R.id.menu_mandate_payer_manage).setOnClickListener(v -> {
+            // 盟主令支付方只存私钥引用，不动主界面账号集合与其链上值 → 只重建本地展示
+            activity.setRefreshGroupOnlyOnResume();
+            activity.startActivity(new Intent(activity, MandatePayerManageActivity.class));
+            dismissPopup();
+        });
+
+        popView.findViewById(R.id.menu_mandate_receiver_manage).setOnClickListener(v -> {
+            // 盟主令接收方是独立名单，同理只重建本地展示
+            activity.setRefreshGroupOnlyOnResume();
+            activity.startActivity(new Intent(activity, MandateReceiverManageActivity.class));
+            dismissPopup();
+        });
+
+        popView.findViewById(R.id.menu_batch_mandate).setOnClickListener(v -> {
+            activity.setRefreshLocalOnlyOnResume();
+            activity.startActivity(new Intent(activity, BatchMandateActivity.class));
             dismissPopup();
         });
 

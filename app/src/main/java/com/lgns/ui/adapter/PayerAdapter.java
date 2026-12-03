@@ -198,6 +198,14 @@ public class PayerAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
                 BADGE_COLORS[Math.abs(label.hashCode() % BADGE_COLORS.length)]));
         h.tvAddr.setText(shortAddr(h, it.address));
 
+        // 副值行（盟主令枚数）：仅页面回填 subNote 时显示，为空则隐藏，不影响其余复用页
+        if (it.subNote != null && !it.subNote.isEmpty()) {
+            h.tvSub.setVisibility(View.VISIBLE);
+            h.tvSub.setText(it.subNote);
+        } else {
+            h.tvSub.setVisibility(View.GONE);
+        }
+
         // 出资方整卡浅橙底 + 橙色描边，一眼区分
         if (isMaster) {
             h.cardView.setCardBackgroundColor(0xFFFFF8F0);
@@ -283,7 +291,7 @@ public class PayerAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
 
         final MaterialCardView cardView;
         final ImageView btnDrag;
-        final TextView tvBadge, tvCode, tvGroupTag, tvAddr;
+        final TextView tvBadge, tvCode, tvGroupTag, tvAddr, tvSub;
         final SwitchCompat swEnabled;
         final ImageButton btnEdit, btnDelete, btnTransfers;
 
@@ -298,6 +306,7 @@ public class PayerAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             tvCode = v.findViewById(R.id.tv_code);
             tvGroupTag = v.findViewById(R.id.tv_group_tag);
             tvAddr = v.findViewById(R.id.tv_addr);
+            tvSub = v.findViewById(R.id.tv_sub);
             swEnabled = v.findViewById(R.id.sw_enabled);
             btnEdit = v.findViewById(R.id.btn_edit);
             btnDelete = v.findViewById(R.id.btn_delete);

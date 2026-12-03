@@ -116,9 +116,34 @@
             android:label="@string/title_master_manage" />
 
         <activity
+            android:name=".ui.activity.MasterDiscipleStatsActivity"
+            android:exported="false"
+            android:label="@string/master_stats_title" />
+
+        <activity
             android:name=".ui.activity.BatchApprenticeActivity"
             android:exported="false"
             android:label="@string/title_batch_apprentice" />
+
+        <activity
+            android:name=".ui.activity.MandatePayerManageActivity"
+            android:exported="false"
+            android:label="@string/title_mandate_payer_manage" />
+
+        <activity
+            android:name=".ui.activity.MandateReceiverManageActivity"
+            android:exported="false"
+            android:label="@string/title_mandate_receiver_manage" />
+
+        <activity
+            android:name=".ui.activity.BatchMandateActivity"
+            android:exported="false"
+            android:label="@string/title_batch_mandate" />
+
+        <activity
+            android:name=".ui.activity.MandateStatsActivity"
+            android:exported="false"
+            android:label="@string/title_mandate_stats" />
 
         <activity
             android:name=".ui.activity.TransferListActivity"

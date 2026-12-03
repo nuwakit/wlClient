@@ -33,6 +33,8 @@ docs/mint-guide/ui_*.xml
 /wl_diag.js
 /wl_keccak.js
 /apk_diag_*.txt
+/apk_diag.bat
+/build_debug.log
 /app/release/
 
 # Build consistency / secret hygiene: signing keystores must never be committed.

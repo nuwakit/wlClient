@@ -26,6 +26,12 @@ public class PayerItem {
     /** 展示顺序（升序）：拖拽后落库，运行时以内存列表顺序为准 */
     public int sortOrder;
 
+    /**
+     * 行内副值文案（仅内存态，不落库）：非空时列表在地址下方多显示一行，
+     * 用于盟主令支付方回填「盟主令 X 枚」。为空则副值行隐藏，其余页面不受影响。
+     */
+    public String subNote;
+
     /** 默认编号：id 补零到三位，只用于展示，不落库 */
     public String displayNo() {
         return String.format(Locale.getDefault(), "%03d", id);

@@ -40,7 +40,7 @@ public class AppLogDbHelper extends SQLiteOpenHelper {
     /** 库文件名 */
     private static final String DB_NAME = "app_log.db";
     /** 库版本：改表结构必须 +1，并在 onUpgrade 里补对应段落 */
-    private static final int DB_VERSION = 12;
+    private static final int DB_VERSION = 13;
     /** 进程内单例 */
     private static AppLogDbHelper instance;
 
@@ -258,6 +258,46 @@ public class AppLogDbHelper extends SQLiteOpenHelper {
     /** 师傅：创建时间 */
     public static final String COL_MST_CREATED = "created";
 
+    /**
+     * 盟主令支付方表：批量盟主令的出资（转出 NFT）账号来源。
+     *
+     * <p>列结构与归集支付方表(collect_payer_entry)完全同构：只存 key_entry._id 引用不复制密文，
+     * 执行 transferFrom 时再按 key_id 现取私钥解密。批量盟主令把启用行持有的 NFT 转给主接收方。</p>
+     */
+    public static final String TABLE_MANDATE_PAYER = "mandate_payer_entry";
+    /** 盟主令支付方：引用的私钥 id（key_entry._id） */
+    public static final String COL_MP_KEY_ID = "key_id";
+    /** 盟主令支付方：编号 */
+    public static final String COL_MP_CUSTOM_CODE = "custom_code";
+    /** 盟主令支付方：分组名 */
+    public static final String COL_MP_GROUP_NO = "group_no";
+    /** 盟主令支付方：出资地址（导入时从私钥记录快照过来） */
+    public static final String COL_MP_ADDRESS = "address";
+    /** 盟主令支付方：是否参与批量盟主令 */
+    public static final String COL_MP_ENABLED = "enabled";
+    /** 盟主令支付方：排序值 */
+    public static final String COL_MP_SORT_ORDER = "sort_order";
+    /** 盟主令支付方：创建时间 */
+    public static final String COL_MP_CREATED = "created_at";
+
+    /**
+     * 盟主令接收方表：批量盟主令的唯一收款方（主接收方）候选，也是 36 组合统计的对象。
+     * 列结构对齐归集接收方表(collect_address_entry)，接收方只收 NFT、不需要自己的私钥引用。
+     */
+    public static final String TABLE_MANDATE_RECEIVER = "mandate_receiver_entry";
+    /** 盟主令接收方：编号 */
+    public static final String COL_MR_CUSTOM_CODE = "custom_code";
+    /** 盟主令接收方：分组名 */
+    public static final String COL_MR_GROUP_NO = "group_no";
+    /** 盟主令接收方：收款地址（唯一业务键，NOT NULL） */
+    public static final String COL_MR_ADDRESS = "address";
+    /** 盟主令接收方：是否启用 */
+    public static final String COL_MR_ENABLED = "enabled";
+    /** 盟主令接收方：排序值 */
+    public static final String COL_MR_SORT_ORDER = "sort_order";
+    /** 盟主令接收方：创建时间 */
+    public static final String COL_MR_CREATED = "created";
+
     // endregion
 
     // region 单例与建表/升级
@@ -341,6 +381,29 @@ public class AppLogDbHelper extends SQLiteOpenHelper {
                     COL_MST_SORT_ORDER + " INTEGER DEFAULT 0," +
                     COL_MST_CREATED + " INTEGER);";
 
+    /** 盟主令支付方建表语句：列结构同归集支付方，onCreate 与 onUpgrade 共用 */
+    private static final String SQL_CREATE_MANDATE_PAYER =
+            "CREATE TABLE IF NOT EXISTS " + TABLE_MANDATE_PAYER + "(" +
+                    COL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    COL_MP_KEY_ID + " INTEGER NOT NULL," +
+                    COL_MP_CUSTOM_CODE + " TEXT DEFAULT ''," +
+                    COL_MP_GROUP_NO + " TEXT DEFAULT ''," +
+                    COL_MP_ADDRESS + " TEXT," +
+                    COL_MP_ENABLED + " INTEGER DEFAULT 1," +
+                    COL_MP_SORT_ORDER + " INTEGER DEFAULT 0," +
+                    COL_MP_CREATED + " INTEGER);";
+
+    /** 盟主令接收方建表语句：列结构同归集接收方，同上共用 */
+    private static final String SQL_CREATE_MANDATE_RECEIVER =
+            "CREATE TABLE IF NOT EXISTS " + TABLE_MANDATE_RECEIVER + "(" +
+                    COL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    COL_MR_CUSTOM_CODE + " TEXT DEFAULT ''," +
+                    COL_MR_GROUP_NO + " TEXT DEFAULT ''," +
+                    COL_MR_ADDRESS + " TEXT NOT NULL," +
+                    COL_MR_ENABLED + " INTEGER DEFAULT 1," +
+                    COL_MR_SORT_ORDER + " INTEGER DEFAULT 0," +
+                    COL_MR_CREATED + " INTEGER);";
+
     /** 私有构造：开 WAL 提升读写并发（后台写日志时不阻塞列表查询） */
     private AppLogDbHelper(Context context) {
         super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
@@ -416,6 +479,8 @@ public class AppLogDbHelper extends SQLiteOpenHelper {
         db.execSQL(SQL_CREATE_COLLECT_ADDRESS);
         db.execSQL(SQL_CREATE_APPRENTICE);
         db.execSQL(SQL_CREATE_MASTER);
+        db.execSQL(SQL_CREATE_MANDATE_PAYER);
+        db.execSQL(SQL_CREATE_MANDATE_RECEIVER);
     }
 
     /**
@@ -425,7 +490,7 @@ public class AppLogDbHelper extends SQLiteOpenHelper {
      * <p>版本台账：2 重建日志表 / 3 新增分组表 / 4 新增当日状态与失败日志 /
      * 5 加 is_failed / 6 新增私钥表与元数据 / 7 给两张表加 group_no /
      * 8 新增地址簿与支付方 / 9 支付方表列名对齐 / 10 地址簿加 amount 收益数额 /
-     * 11 新增归集支付方与归集接收方 / 12 新增门徒与师傅表。</p>
+     * 11 新增归集支付方与归集接收方 / 12 新增门徒与师傅表 / 13 新增盟主令支付方与接收方表。</p>
      */
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
@@ -512,6 +577,11 @@ public class AppLogDbHelper extends SQLiteOpenHelper {
             // 拜师管理两张新表（同上，只建表不动存量）
             db.execSQL(SQL_CREATE_APPRENTICE);
             db.execSQL(SQL_CREATE_MASTER);
+        }
+        if (oldVersion < 13) {
+            // 盟主令管理两张新表（支付方/接收方，结构对齐归集两张表，只建表不动存量）
+            db.execSQL(SQL_CREATE_MANDATE_PAYER);
+            db.execSQL(SQL_CREATE_MANDATE_RECEIVER);
         }
     }
 

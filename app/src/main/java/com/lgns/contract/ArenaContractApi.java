@@ -258,6 +258,18 @@ public class ArenaContractApi {
     private static final String SEL_FUZE_CLAIM = "0xb1b66652";
     /** ChampionMandate.ownedPage(address,uint256,uint256) 选择器：持有清单分页，返回 [0x40,total,len,ids...] */
     private static final String SEL_MANDATE_OWNED_PAGE = "0x7d2fad23";
+    /**
+     * ChampionMandate.appearance(uint256) 选择器（字节码 dispatcher 现场 keccak 命中 {@code ec2356cd}）：
+     * 返回定长两字 {@code (uint256 玉色索引, uint256 挂件索引)}，索引对应
+     * {@link ArenaConfig#MANDATE_JADE_NAMES} / {@link ArenaConfig#MANDATE_PENDANT_NAMES}。
+     */
+    private static final String SEL_MANDATE_APPEARANCE = "0xec2356cd";
+
+    /**
+     * ChampionMandate.transferFrom(address,address,uint256) 标准 ERC721 选择器 {@code 0x23b872dd}。
+     * 干跑验证（from=持有人签名）不 revert，盟主令可转让，批量盟主令据此逐枚转出。
+     */
+    private static final String SEL_MANDATE_TRANSFER_FROM = "0x23b872dd";
 
     /**
      * 手拼 jiaziPage 调用数据：selector + owner(32B) + from(32B) + count(32B)。
@@ -357,6 +369,121 @@ public class ArenaContractApi {
                 DefaultBlockParameterName.LATEST).send();
         if (res.hasError()) throw new Exception("balanceOf error:" + res.getError().getMessage());
         return decodeUint256At(res.getValue(), 0).intValue();
+    }
+
+    /**
+     * 查单枚盟主令的外观（{@code appearance(uint256)}），返回 {@code [玉色索引, 挂件索引]}（均 0~5）。
+     *
+     * <p>选择器 {@code 0xec2356cd}（字节码 dispatcher 现场 keccak 命中），返回定长两字。
+     * 交叉验证：0x8fAC… 持有 #11446=(0,5)白玉·承云、#11447=(5,3)烟紫·藏卷、#11448=(4,2)霜青·守信、
+     * #75643=(3,0)黄玉·藏锋，与官网 36 宫格图完全一致。</p>
+     *
+     * @throws Exception RPC 失败或返回长度不足；调用方按「外观未取到」处理，不伪造
+     */
+    public static int[] callAppearance(Web3j web3j, BigInteger tokenId) throws Exception {
+        String raw = ethCallRaw(web3j, ArenaConfig.MANDATE_NFT_ADDR,
+                SEL_MANDATE_APPEARANCE + wordHex(tokenId));
+        if (Numeric.cleanHexPrefix(raw).length() < 128) throw new Exception("appearance 返回长度不足");
+        return new int[]{decodeUint256At(raw, 0).intValue(), decodeUint256At(raw, 1).intValue()};
+    }
+
+    /** 盟主令 36 组合（玉色×挂件）持有统计结果，对齐官网 36 宫格图；纯枚数无金额 */
+    public static class MandateGrid {
+        /** ownedPage 取回的 tokenId 全量（按链上返回顺序） */
+        public List<BigInteger> tokenIds = new ArrayList<>();
+        /** 6×6 计数网格：counts[玉色索引][挂件索引] */
+        public final int[][] counts = new int[6][6];
+        /** appearance 查询失败/索引越界的枚数（&gt;0 时界面需提示「外观数据未就绪」，不静默丢弃） */
+        public int appearanceFailed;
+        /** 每格 (玉色i,挂件j) 的 tokenId 清单，供「同炉共铸」按格取枚；key = {@link #cellKey} */
+        public final java.util.Map<String, List<BigInteger>> cellIds = new java.util.HashMap<>();
+        /** 网格坐标 → cellIds 的 key */
+        public static String cellKey(int jadeIdx, int pendantIdx) {
+            return jadeIdx + "_" + pendantIdx;
+        }
+    }
+
+    /**
+     * 枚举该地址持有的全部盟主令并按 appearance 聚合成 6×6 网格（玉色×挂件）。
+     *
+     * <p>ownedPage 分页取全量 tokenId（每页≤ 32，同 {@link #callFuzeSummary} 口径）；逐枚 appearance
+     * 取外观并累加。全程只读。ownedPage 任一页失败返回 null（调用方按「未查到」隐藏）；
+     * 个别 appearance 失败计入 {@link MandateGrid#appearanceFailed}，不伪造 0。</p>
+     */
+    public static MandateGrid callMandateGrid(Web3j web3j, String owner) {
+        try {
+            String addrPad = String.format("%64s", Numeric.cleanHexPrefix(owner)).replace(' ', '0');
+            MandateGrid g = new MandateGrid();
+            BigInteger total;
+            BigInteger offset = BigInteger.ZERO;
+            do {
+                String raw = ethCallRaw(web3j, ArenaConfig.MANDATE_NFT_ADDR,
+                        SEL_MANDATE_OWNED_PAGE + addrPad + wordHex(offset) + wordHex(BigInteger.valueOf(32)));
+                if (decodeUint256At(raw, 0).compareTo(BigInteger.valueOf(64)) != 0)
+                    throw new Exception("ownedPage 返回异常");
+                total = decodeUint256At(raw, 1);
+                long len = decodeUint256At(raw, 2).longValue();
+                if (len > 32) throw new Exception("ownedPage 单页超长");
+                for (long i = 0; i < len; i++) g.tokenIds.add(decodeUint256At(raw, 3 + (int) i));
+                offset = offset.add(BigInteger.valueOf(len));
+                if (len == 0) break;
+            } while (offset.compareTo(total) < 0);
+            for (BigInteger id : g.tokenIds) {
+                int[] ap;
+                try {
+                    ap = callAppearance(web3j, id);
+                } catch (Exception e) {
+                    g.appearanceFailed++;
+                    continue;
+                }
+                if (ap[0] < 0 || ap[0] >= 6 || ap[1] < 0 || ap[1] >= 6) {
+                    g.appearanceFailed++;
+                    continue;
+                }
+                g.counts[ap[0]][ap[1]]++;
+                String ck = MandateGrid.cellKey(ap[0], ap[1]);
+                List<BigInteger> idList = g.cellIds.get(ck);
+                if (idList == null) { idList = new ArrayList<>(); g.cellIds.put(ck, idList); }
+                idList.add(id);
+            }
+            return g;
+        } catch (Exception e) {
+            Log.d("RPC_DEBUG", "callMandateGrid[" + owner + "] 失败：" + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 枚举该地址当前持有的全部盟主令 tokenId（只走 {@code ownedPage} 分页，不查外观）。
+     *
+     * <p>批量盟主令转出前的取清单：transferFrom 只需 tokenId，无需 appearance，故与
+     * {@link #callMandateGrid} 分开，省掉逐枚外观的 RPC。全程只读。</p>
+     *
+     * @return tokenId 列表（可能为空）；ownedPage 任一页失败返回 null（调用方不能当空清单发交易）
+     */
+    public static List<BigInteger> callMandateTokenIds(Web3j web3j, String owner) {
+        try {
+            String addrPad = String.format("%64s", Numeric.cleanHexPrefix(owner)).replace(' ', '0');
+            List<BigInteger> ids = new ArrayList<>();
+            BigInteger total;
+            BigInteger offset = BigInteger.ZERO;
+            do {
+                String raw = ethCallRaw(web3j, ArenaConfig.MANDATE_NFT_ADDR,
+                        SEL_MANDATE_OWNED_PAGE + addrPad + wordHex(offset) + wordHex(BigInteger.valueOf(32)));
+                if (decodeUint256At(raw, 0).compareTo(BigInteger.valueOf(64)) != 0)
+                    throw new Exception("ownedPage 返回异常");
+                total = decodeUint256At(raw, 1);
+                long len = decodeUint256At(raw, 2).longValue();
+                if (len > 32) throw new Exception("ownedPage 单页超长");
+                for (long i = 0; i < len; i++) ids.add(decodeUint256At(raw, 3 + (int) i));
+                offset = offset.add(BigInteger.valueOf(len));
+                if (len == 0) break;
+            } while (offset.compareTo(total) < 0);
+            return ids;
+        } catch (Exception e) {
+            Log.d("RPC_DEBUG", "callMandateTokenIds[" + owner + "] 失败：" + e.getMessage());
+            return null;
+        }
     }
 
     /**
@@ -1045,6 +1172,27 @@ public class ArenaContractApi {
         String data = SEL_MANDATE_MINT + args;
         return sendRawTxAndWaitReceipt(web3j, ecKeyPair, nonce, gasPrice,
                 ArenaConfig.GAS_LIMIT_MANDATE_MINT, ArenaConfig.MANDATE_NFT_ADDR, data, hook);
+    }
+
+    /**
+     * 转出单枚盟主令（ChampionMandate {@code transferFrom(from,to,tokenId)}，打独立 NFT 合约）。
+     *
+     * <p>批量盟主令的执行单元：由持有人（支付方）私钥签名，把自己名下某一枚 NFT 转给主接收方。
+     * calldata 手拼定长三入参：selector + from(32B) + to(32B) + tokenId(32B)，与类内其它手拼写法同一套路。
+     * gas 上限取 {@link ArenaConfig#GAS_LIMIT_MANDATE_TRANSFER}（ERC721 转账约 60~80k，留 150k）。</p>
+     *
+     * @throws Exception 交易 revert/超时（见 {@link RevertedTxException}），或非本人持有等合约拒绝
+     */
+    public static TransactionReceipt doMandateTransferFrom(Web3j web3j, ECKeyPair ecKeyPair,
+                                                           String from, String to, BigInteger tokenId,
+                                                           BigInteger nonce, BigInteger gasPrice,
+                                                           PreBroadcastHook hook) throws Exception {
+        String data = SEL_MANDATE_TRANSFER_FROM
+                + String.format("%64s", Numeric.cleanHexPrefix(from)).replace(' ', '0')
+                + String.format("%64s", Numeric.cleanHexPrefix(to)).replace(' ', '0')
+                + wordHex(tokenId);
+        return sendRawTxAndWaitReceipt(web3j, ecKeyPair, nonce, gasPrice,
+                ArenaConfig.GAS_LIMIT_MANDATE_TRANSFER, ArenaConfig.MANDATE_NFT_ADDR, data, hook);
     }
 
     /**
