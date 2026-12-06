@@ -1,5 +1,7 @@
 package com.lgns.ui.activity;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -10,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.lgns.R;
 import com.lgns.batch.BatchClaimTask;
@@ -458,7 +461,13 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
         int remaining = s.entriesRemainingToday != null ? s.entriesRemainingToday.intValue() : 0;
 
         valBalance.setText(formatToken(s.walletBalance));
-        valAllowance.setText(formatToken(s.allowance));
+        // 授权额度常为无限授权（uint256 最大值），原样铺出来是几十个 9 的超长串：
+        // 折叠成「首段…尾段 ⧉复制」，点击把完整值复制到剪贴板，既不撑爆布局又能取精确值
+        String allowFull = formatToken(s.allowance);
+        valAllowance.setTag(allowFull);
+        valAllowance.setText(abbrevLongNumber(allowFull));
+        valAllowance.setTextColor(getColor(R.color.primary));
+        valAllowance.setOnClickListener(v -> copyToClipboard((String) v.getTag()));
         valEntriesToday.setText(String.valueOf(entriesToday));
         valEntriesRemaining.setText(String.valueOf(remaining));
         // 剩余 0 = 今天已打满：进度块换警示色，扫一眼就知道这个号不用再入场
@@ -965,6 +974,21 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
         BigDecimal bd = new BigDecimal(wei)
                 .divide(new BigDecimal(BigInteger.TEN.pow(18)), 2, RoundingMode.HALF_UP);
         return bd.toPlainString();
+    }
+
+    /** 超长数值折叠：超过 16 字符（如无限授权额 1.15e58）截成「首8…尾6 ⧉复制」，短值原样返回 */
+    private static String abbrevLongNumber(String full) {
+        if (full == null || full.length() <= 16) return full;
+        return full.substring(0, 8) + "…" + full.substring(full.length() - 6) + " ⧉复制";
+    }
+
+    /** 复制文本到系统剪贴板并轻提示（授权额度精确值靠这里取回） */
+    private void copyToClipboard(String text) {
+        if (text == null) return;
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm == null) return;
+        cm.setPrimaryClip(ClipData.newPlainText("allowance", text));
+        Toast.makeText(this, R.string.detail_copied_toast, Toast.LENGTH_SHORT).show();
     }
 
     /** 详情页不自行处理返回主界面刷新——主界面靠 {@code refreshStatsFromDetailOnResume} 重拉；这里只回收加载线程序号 */

@@ -296,14 +296,16 @@ public class ArenaContractApi {
     }
 
     /**
-     * 统计该地址盟主令两口径：<b>可铸</b> = 领讫俸禄笔数 − 已铸；<b>已铸</b> = {@code balanceOf}。
+     * 统计该地址盟主令两口径：<b>可铸</b> = 领讫俸禄中尚未铸造(used=false)的笔数；<b>已铸</b> = 领讫笔数 − 可铸。
      *
      * <p>盟主令是独立的 ChampionMandate ERC721（{@link ArenaConfig#MANDATE_NFT_ADDR}，部署于
-     * Anubis 6714，非 arena 主合约）。官网两口径：<b>已铸</b>={@code ChampionMandate.balanceOf(owner)}
-     * （已铸造并持有的 NFT 数）；<b>可铸</b>=领讫俸禄笔数 − 已铸。领讫判据取 JiaziRow.claimedDays
-     * （行内第 5 个字，偏移 +256 hex）满 {@link ArenaConfig#JIAZI_DAYS}(60)：该笔已全部领讫、可铸一枚。
-     * 实测：0x66E4…领讫2/balanceOf1→可铸1/已铸1；0x2913…领讫5/balanceOf5→可铸0/已铸5；
-     * 0xfca0…领讫7/balanceOf7→可铸0/已铸7，与官网(可 Mint/已 Mint)完全一致。</p>
+     * Anubis 6714，非 arena 主合约）。领讫判据取 JiaziRow.claimedDays（行内第 5 个字，偏移 +256 hex）
+     * 满 {@link ArenaConfig#JIAZI_DAYS}(60)；每笔是否已铸用 {@code used(address,uint256)} 判定，
+     * 与 {@link #callMintableIndices}／{@link #doMandateMint} 完全同源。</p>
+     *
+     * <p><b>为何不用 balanceOf 当已铸</b>：balanceOf 是「当前持有 NFT 数」，归集接收方会持有大量他人转入的
+     * NFT（实测 0x8fAC… balanceOf=50、领讫14、used已铸13→可铸1），balanceOf 与本地址铸过几笔无关，
+     * 用它会导致可铸虚高或被压成 0。故两口径一律以 used 为准。</p>
      *
      * <p>领讫笔数用 {@code jiaziPage} 分页统计（每页最多 {@link ArenaConfig#MAX_PAGE}，按 total 续页）；
      * JiaziRow 是 6 个 uint256 定长结构（index,roundId,validDays,released,claimedDays,claimableAmount），
@@ -341,11 +343,14 @@ public class ArenaContractApi {
                 if (len == 0) break;
                 from += ArenaConfig.MAX_PAGE;
             }
-            // 已铸 = ChampionMandate.balanceOf；可铸 = 领讫笔数 − 已铸；balanceOf 失败随外层 catch 返回 null
-            int minted = callMandateBalanceOf(web3j, owner);
+            // 可铸/已铸都以「每笔领讫俸禄是否已铸造(used)」为准，与 doMandateMint 的 callMintableIndices 同源；
+            // 绝不能用 balanceOf 当已铸：本地址若是归集接收方会持有大量转入 NFT，balanceOf 与「本地址铸过几笔」无关
+            List<BigInteger> mintableIdx = callMintableIndices(web3j, owner);
+            if (mintableIdx == null) return null;
+            int mintable = mintableIdx.size();
             MintCounts mc = new MintCounts();
-            mc.minted = minted;
-            mc.mintable = Math.max(0, full - minted);
+            mc.mintable = mintable;
+            mc.minted = Math.max(0, full - mintable);
             return mc;
         } catch (Exception e) {
             Log.d("RPC_DEBUG", "callMintCounts[" + owner + "] 失败：" + e.getMessage());

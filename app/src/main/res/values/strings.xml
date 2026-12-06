@@ -360,6 +360,7 @@
     <!-- 明细行标签：右侧数值在代码里回填，标签固定不变 -->
     <string name="detail_label_wallet_balance">钱包余额 (fLGNS)</string>
     <string name="detail_label_allowance">合约授权 (fLGNS)</string>
+    <string name="detail_copied_toast">已复制到剪贴板</string>
     <string name="detail_label_entries_today">今日已入场</string>
     <string name="detail_label_entries_remaining">今日剩余入场</string>
     <!-- 「当前轮是否入座」已改成 KPI 右侧的状态胶囊，不再占一行，原标签串随之删除 -->
