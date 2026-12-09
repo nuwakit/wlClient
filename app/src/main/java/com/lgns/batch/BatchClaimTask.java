@@ -84,8 +84,11 @@ public class BatchClaimTask {
      * <p>领取链路的失败有两种，对 nonce 的影响相反：交易已上链但 revert（nonce 被消耗）、
      * 广播根本没发出去（nonce 未消耗）。本地猜任何一种都会让后面的交易卡住，
      * 所以一律回链上取一次；取不到时按「已消耗」处理——revert 才是这条链路的主要失败形态。</p>
+     *
+     * <p>包内共享：{@link BatchFundTask} 的 executeAutoFund / processBatchFund 在转账 revert 后
+     * 也复用本方法对齐主号 nonce，避免下一号复用同一 nonce 被节点按 nonce-too-low 拒掉。</p>
      */
-    private static BigInteger resyncNonce(Web3j web3j, String addr, BigInteger fallback) {
+    static BigInteger resyncNonce(Web3j web3j, String addr, BigInteger fallback) {
         try {
             return web3j.ethGetTransactionCount(addr, DefaultBlockParameterName.PENDING)
                     .send().getTransactionCount();

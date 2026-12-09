@@ -812,6 +812,13 @@ public class BatchEnterTask {
 
             if (txHash != null && !txHash.isEmpty()) {
                 accountLocalNonceMap.put(fromAddr, nextNonce);
+                // txHash 来自 enterOneAccountOriginal 的成功日志，说明 doEnterArena 已同步等到回执、
+                // 本轮入场确认可查。此时必须把磁盘状态从 TX_SENT 复位为 IDLE：
+                // TX_SENT 本是给「广播后、确认前进程被杀」的崩溃恢复用的，正常跑完不该留着。
+                // 否则下一圈进来会命中上方「查询历史入场交易回执」分支，把这一圈白白当成
+                // 「确认上一笔」跳过（return ENTER_SKIP），导致连打每隔一圈才真发一笔、实际圈数对半
+                // （主网实测：设 12 场只真正入场 6 次，日志「成功=2 / 跳过=2」严格交替）。
+                saveAccountState(ctx, fromAddr, new TaskAccountState(TaskAccountState.STATUS_IDLE, null));
                 return ENTER_SUCCESS;
             } else {
                 saveAccountState(ctx, fromAddr, new TaskAccountState(TaskAccountState.STATUS_IDLE, null));

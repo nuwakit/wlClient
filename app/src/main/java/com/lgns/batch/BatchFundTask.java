@@ -223,6 +223,10 @@ public class BatchFundTask {
                         final String label = needFundLabels.get(index);
                         if (callback != null) callback.onLog("", "FUND",
                                 "错误：" + label + " 转账失败: " + Web3AndroidUtil.safeMessage(e));
+                        // 转账可能已上链但 revert（如主号余额中途不足），此时该 nonce 已被链上消耗；
+                        // 不重新对齐就会让下一号复用同一 nonce 被节点按 nonce-too-low 拒掉、从断点连锁失败。
+                        // resyncNonce 回链上重取 PENDING，对「没广播/已revert/还pending」三种情况都正确。
+                        nonce = BatchClaimTask.resyncNonce(web3j, masterAddr, nonce);
                     }
                 }
 
@@ -624,6 +628,8 @@ public class BatchFundTask {
                         final String label = labels.get(index);
                         activity.runOnUiThread(() -> callback.onLog("", "FUND",
                                 "❌ " + label + " 转账失败: " + Web3AndroidUtil.safeMessage(e)));
+                        // 同 executeAutoFund：revert 已消耗 nonce，必须回链上重取，否则下一号 nonce 冲突连锁失败
+                        nonce = BatchClaimTask.resyncNonce(w3, masterAddr, nonce);
                     }
                 }
                 activity.runOnUiThread(() -> callback.onLog("", "FUND", "批量充值结束"));
