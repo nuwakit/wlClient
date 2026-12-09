@@ -45,3 +45,5 @@ docs/mint-guide/ui_*.xml
 wl.jks
 *.ps1
 docs/*.*
+# 例外：仅放行可维护性重构验收报告入库，其余 docs 文件仍忽略
+!docs/可维护性重构验收报告.md
