@@ -373,7 +373,12 @@ public class BatchWorkflowTask {
             String gasBlocker = null;
             if (minRounds > 0) {
                 BigInteger gasPrice = web3j.ethGasPrice().send().getGasPrice();
-                BigInteger perRound = ArenaConfig.ENTER_GAS_ESTIMATE.multiply(gasPrice);
+                // 入场每圈 gas：取「未入座且今日有剩余」的代表号动态估，与中位数取大兜结算波动，估不到回退常量
+                String probe = pickPreflightProbe(addrs, summaries);
+                BigInteger perRound = ArenaContractApi.estimateEnterGasForPreflight(web3j, probe)
+                        .multiply(gasPrice);
+                // 领取阶段预留改用实测中位数口径（取代整页上限 CLAIM_GAS_RESERVE），避免把可打圈数误伤到对半
+                BigInteger claimReserve = ArenaConfig.CLAIM_GAS_MEDIAN.multiply(gasPrice);
                 for (String addr : addrs) {
                     if (Web3AndroidUtil.isCancelRequested()) break;
                     BigInteger dai;
@@ -382,8 +387,8 @@ public class BatchWorkflowTask {
                     } catch (Exception ignore) {
                         continue;   // 单号查不到按够用处理，不因一次抖动拦整批
                     }
-                    // 领取阶段也要花 DAI，先预留出去；否则「打得动却领不了」同样白跑
-                    BigInteger usable = dai.subtract(ArenaConfig.CLAIM_GAS_RESERVE);
+                    // 领取阶段也要花 DAI，先按实测中位数预留出去；否则「打得动却领不了」同样白跑
+                    BigInteger usable = dai.subtract(claimReserve);
                     BigInteger afford = usable.signum() <= 0
                             ? BigInteger.ZERO : usable.divide(perRound);
                     if (afford.compareTo(BigInteger.valueOf(minRounds)) < 0) {
@@ -418,6 +423,24 @@ public class BatchWorkflowTask {
             }
         }
         return pf;
+    }
+
+    /**
+     * 预检 gas 探针选号：取「未入座 & 今日还有剩余场次」的号做 {@code eth_estimateGas}。
+     *
+     * <p>这类号此刻真能打，估出的 gas 才有意义；若全批都已入座或已打满，返回 {@code null}，
+     * 由 {@link ArenaContractApi#estimateEnterGasForPreflight} 回退到 {@code ENTER_GAS_ESTIMATE}。</p>
+     */
+    private static String pickPreflightProbe(List<String> addrs,
+                                            Map<String, ArenaContractApi.PlayerSummary> summaries) {
+        for (String addr : addrs) {
+            ArenaContractApi.PlayerSummary s = summaries.get(addr);
+            if (s == null) continue;
+            if (s.seatedInCurrentRound) continue;
+            if (s.entriesRemainingToday.signum() <= 0) continue;
+            return addr;
+        }
+        return null;
     }
 
     /**

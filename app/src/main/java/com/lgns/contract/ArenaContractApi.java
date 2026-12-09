@@ -1408,6 +1408,31 @@ public class ArenaContractApi {
         }
     }
 
+    /**
+     * 预检专用的入场 gas 估算：用 {@code eth_estimateGas} 动态估代表号入场每圈实际消耗，
+     * 与 {@link ArenaConfig#ENTER_GAS_ESTIMATE} 取较大值兜住结算波动，估不到（revert / 节点抖动）回退常量。
+     *
+     * <p>为什么不直接把 estimateGas 结果拿去发送：{@code enterArena} 会顺带结算上一轮
+     * （{@code MAX_AUTO_SETTLE = 1}），实测 gas 在 163,778 ~ 996,603 间波动，单次 estimateGas
+     * 取的是模拟那一刻的值——那一刻若没触发结算会低估。预检只需一个「够保守的每圈用量」来算能撑几圈，
+     * 故与中位数估算取大，宁可略多留也不误伤圈数。真正发送仍走 {@link ArenaConfig#GAS_LIMIT_ENTER_ARENA} 上限。</p>
+     *
+     * @param probe 用于模拟的地址；为 {@code null}／空（无合适代表号）时直接回退常量
+     * @return 每圈入场 gas（已含 1.2 倍上浮），不会低于 {@link ArenaConfig#ENTER_GAS_ESTIMATE}
+     */
+    public static BigInteger estimateEnterGasForPreflight(Web3j web3j, String probe) {
+        if (probe == null || probe.isEmpty()) return ArenaConfig.ENTER_GAS_ESTIMATE;
+        try {
+            String data = FunctionEncoder.encode(
+                    new Function("enterArena", new ArrayList<Type>(), new ArrayList<TypeReference<?>>()));
+            BigInteger est = Web3AndroidUtil.estimateGas(web3j, probe, ARENA_ADDR, data); // 已 ×1.2 上浮
+            return est.max(ArenaConfig.ENTER_GAS_ESTIMATE);
+        } catch (Exception e) {
+            // revert（该号此刻不可入场）或节点抖动：回退中位数估算，不影响预检继续
+            return ArenaConfig.ENTER_GAS_ESTIMATE;
+        }
+    }
+
     // endregion
 
     // region playerSummary 编解码
