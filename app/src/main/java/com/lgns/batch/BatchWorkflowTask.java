@@ -381,6 +381,13 @@ public class BatchWorkflowTask {
                 // 扣费并退还原多余 gas，故约束是最大单笔而非三笔之和；比旧 CLAIM_GAS_RESERVE(2.5M) 降约 20%，
                 // 既守住末次领取能进块，又少误伤圈数。
                 BigInteger claimReserve = ArenaConfig.GAS_LIMIT_CLAIM_JIAZI.multiply(gasPrice);
+                // 诊断打印（不改任何判定）：把「每圈成本 / 领取预留 / 探针 / gasPrice」摊开，
+                // 便于把「6→3」这类夹圈复算到具体是哪一项吃掉的 DAI
+                callback.onLog("", "ENTER", "ℹ 预检成本模型：每圈约 " + fmtDai(perRound)
+                        + " DAI，领取预留 " + fmtDai(claimReserve)
+                        + " DAI（claimJiazi 2M×gasPrice），gasPrice=" + gasPrice
+                        + "，探针=" + (probe == null || probe.isEmpty() ? "无(回退ENTER_GAS_ESTIMATE常量)"
+                           : probe.substring(0, Math.min(10, probe.length())) + "..."));
                 for (String addr : addrs) {
                     if (Web3AndroidUtil.isCancelRequested()) break;
                     BigInteger dai;

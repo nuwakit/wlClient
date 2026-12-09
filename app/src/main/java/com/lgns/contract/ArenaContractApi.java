@@ -1421,16 +1421,26 @@ public class ArenaContractApi {
      * @return 每圈入场 gas（已含 1.2 倍上浮），不会低于 {@link ArenaConfig#ENTER_GAS_ESTIMATE}
      */
     public static BigInteger estimateEnterGasForPreflight(Web3j web3j, String probe) {
-        if (probe == null || probe.isEmpty()) return ArenaConfig.ENTER_GAS_ESTIMATE;
+        if (probe == null || probe.isEmpty()) {
+            Log.i("PREFLIGHT_GAS", "estimateEnterGas: 无合适探针号, 回退常量 ENTER_GAS_ESTIMATE="
+                    + ArenaConfig.ENTER_GAS_ESTIMATE);
+            return ArenaConfig.ENTER_GAS_ESTIMATE;
+        }
         try {
             String data = FunctionEncoder.encode(
                     new Function("enterArena", new ArrayList<Type>(), new ArrayList<TypeReference<?>>()));
             BigInteger est = Web3AndroidUtil.estimateGas(web3j, probe, ARENA_ADDR, data); // 已 ×1.2 上浮
             // 取大兜底：若模拟那一刻未触发结算导致 est 估低，回落到 ENTER_GAS_ESTIMATE 原值——
             // 该保底值是「未再叠加 ×1.2」的中位数口径，方向上仍相对单次低估抬高，属保守取舍
-            return est.max(ArenaConfig.ENTER_GAS_ESTIMATE);
+            BigInteger used = est.max(ArenaConfig.ENTER_GAS_ESTIMATE);
+            Log.i("PREFLIGHT_GAS", "estimateEnterGas: 探针=" + probe + " estimateGas(×1.2后)=" + est
+                    + " 取大结果=" + used + (used.equals(est) ? " [命中估算值]" : " [回退常量保底]")
+                    + " ENTER_GAS_ESTIMATE=" + ArenaConfig.ENTER_GAS_ESTIMATE);
+            return used;
         } catch (Exception e) {
             // revert（该号此刻不可入场）或节点抖动：回退中位数估算，不影响预检继续
+            Log.w("PREFLIGHT_GAS", "estimateEnterGas: 探针=" + probe + " estimateGas 失败(revert/抖动), 回退常量 "
+                    + ArenaConfig.ENTER_GAS_ESTIMATE + ", err=" + Web3AndroidUtil.safeMessage(e));
             return ArenaConfig.ENTER_GAS_ESTIMATE;
         }
     }
