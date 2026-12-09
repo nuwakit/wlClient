@@ -71,6 +71,16 @@ public class PrivateKeyManageActivity extends BaseActivity {
     private String draggingGroup;
 
     /**
+     * 元数据实例（构造注入，替代逐处 {@code AppGlobal.getMetaManager()} 静态穿透）。
+     *
+     * <p>本页从列表到开关、编辑、删除、排序、改密全是元数据或入参密码读写，没有一处
+     * 依赖会话解密；自建实例永不持有会话密码，因此不会绕过空闲锁定，比缓存会话实例更安全。
+     * 底层 {@code db} 仍是 {@link AppLogDbHelper} 单例，读写目标与原实现一致。会话解锁仍走
+     * {@code AppGlobal.ensureSession}（见改密流程），故仍保留对 AppGlobal 的引用。</p>
+     */
+    private KeyStoreManager metaManager;
+
+    /**
      * 本次停留是否做过「影响链上数据」的变更：新增/删除 key、启用开关（尤其关→开会把
      * 本次会话未查过的地址放回主界面）。只有这类变更才需要回主界面重拉链上统计；
      * 单改自定义编号/分组归属/组内排序/主号都不影响地址集合与其链上值，可原样继承。
@@ -140,6 +150,8 @@ public class PrivateKeyManageActivity extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_private_key_manage);
+
+        metaManager = new KeyStoreManager(this);
 
         findViewById(R.id.btn_back).setOnClickListener(v -> finish());
 
@@ -244,7 +256,7 @@ public class PrivateKeyManageActivity extends BaseActivity {
     /**
      * 后台线程重建私钥列表：读库 → 去重 → 按自定义排序 → 按分组切块 → 切回 UI 线程一次性换引用。
      *
-     * <p>★ 数据源用 {@code AppGlobal.getMetaManager()} 而不是 {@code getKeyStoreManager()}：
+     * <p>★ 数据源用构造注入的 {@link #metaManager} 而不是会话实例 {@code getKeyStoreManager()}：
      * 本页从列表到开关、编辑、删除、拖动排序全是元数据读写，没有一处解密，
      * 走会话门只会让空闲超时后进来一片空白。</p>
      *
@@ -258,9 +270,9 @@ public class PrivateKeyManageActivity extends BaseActivity {
     private void loadKeys() {
         // 展开状态先在 UI 线程快照：后台线程直接读会与 toggleGroup 并发修改
         final Map<String, Boolean> prevExpandedMap = new LinkedHashMap<>(groupExpandedMap);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
-                KeyStoreManager mgr = AppGlobal.getMetaManager();
+                KeyStoreManager mgr = metaManager;
                 final long fMasterId = mgr.getMasterAccountId();
                 List<KeyStoreManager.KeyEntry> entries = mgr.loadKeyEntryList();
 
@@ -360,11 +372,11 @@ public class PrivateKeyManageActivity extends BaseActivity {
             } catch (Exception e) {
                 Log.e("PrivateKeyManage", "loadKeys error", e);
                 // 读库失败（数据库损坏、磁盘满等）时给出明确提示，避免页面空白却无任何反馈。
-                // 会话过期不会走到这里：本页数据源已改用 getMetaManager()
+                // 会话过期不会走到这里：本页数据源已改用注入的 metaManager 实例
                 String reason = e.getMessage() != null ? e.getMessage() : "加载私钥列表失败";
                 runOnUiThread(() -> Toast.makeText(this, reason, Toast.LENGTH_LONG).show());
             }
-        }).start();
+        });
     }
 
     // endregion
@@ -418,16 +430,16 @@ public class PrivateKeyManageActivity extends BaseActivity {
                 finalIds.add(d.entry.id);
             }
         }
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
-                KeyStoreManager mgr = AppGlobal.getMetaManager();
+                KeyStoreManager mgr = metaManager;
                 // 兜底：库里有、列表里没有的 id 追加末尾；不再重复追加（旧实现会把其他组 id 加两遍）
                 for (Long id : mgr.getCustomSortIdList()) {
                     if (!finalIds.contains(id)) finalIds.add(id);
                 }
                 mgr.saveCustomSortIdList(finalIds);
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     // endregion
@@ -485,9 +497,9 @@ public class PrivateKeyManageActivity extends BaseActivity {
             }
 
             char[] pwd = pwdStr.toCharArray();
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
-                    KeyStoreManager mgr = AppGlobal.getMetaManager();
+                    KeyStoreManager mgr = metaManager;
                     // 加密密码对标第一条私钥：GCM 没有独立校验位，拿列表第一条密文试解，
                     // 解得开才算同一份密码。不拦的话会出现「多条记录密码不一致」，
                     // 批量任务用会话密码只能解开一部分号，剩下的每到解密环节静默失败。
@@ -515,7 +527,7 @@ public class PrivateKeyManageActivity extends BaseActivity {
                             getString(R.string.toast_op_failed_fmt, e.getMessage()),
                             Toast.LENGTH_SHORT).show());
                 }
-            }).start();
+            });
         });
     }
 
@@ -569,7 +581,7 @@ public class PrivateKeyManageActivity extends BaseActivity {
                     org.web3j.crypto.ECKeyPair.create(org.web3j.utils.Numeric.toBigInt(clean)));
 
             // 查重用元数据实例：比较的是已存地址，不需要密码
-            KeyStoreManager mgr = AppGlobal.getMetaManager();
+            KeyStoreManager mgr = metaManager;
             List<KeyStoreManager.KeyEntry> allKeys = mgr.loadKeyEntryList();
 
             for (KeyStoreManager.KeyEntry entry : allKeys) {
@@ -617,7 +629,7 @@ public class PrivateKeyManageActivity extends BaseActivity {
         }
 
         CheckBox cbMaster = view.findViewById(R.id.cb_master);
-        long currentMasterId = AppGlobal.getMetaManager().getMasterAccountId();
+        long currentMasterId = metaManager.getMasterAccountId();
         cbMaster.setChecked(currentMasterId == entry.id);
 
         final long fCurrentMasterId = currentMasterId;
@@ -641,9 +653,9 @@ public class PrivateKeyManageActivity extends BaseActivity {
                     entry.customCode = newCode;
                     entry.groupNo = newGroup;
                     dialog.dismiss();
-                    new Thread(() -> {
+                    com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                         try {
-                            KeyStoreManager mgr = AppGlobal.getMetaManager();
+                            KeyStoreManager mgr = metaManager;
                             // 只写编号/分组，不再顺带回写 enabled（enabled 已被开关链路单独维护）
                             mgr.updateKeyMeta((int) entry.id, entry.customCode, entry.groupNo);
                             if (isMaster && fCurrentMasterId != entry.id) {
@@ -661,13 +673,13 @@ public class PrivateKeyManageActivity extends BaseActivity {
                                     getString(R.string.toast_save_failed_fmt, e.getMessage()),
                                     Toast.LENGTH_SHORT).show());
                         }
-                    }).start();
+                    });
          });
     }
 
     private boolean isCustomCodeUsed(String code, long excludeId) {
         try {
-            KeyStoreManager mgr = AppGlobal.getMetaManager();
+            KeyStoreManager mgr = metaManager;
             for (KeyStoreManager.KeyEntry e : mgr.loadKeyEntryList()) {
                 if (e.id != excludeId && code.equals(e.customCode)) return true;
             }
@@ -688,9 +700,9 @@ public class PrivateKeyManageActivity extends BaseActivity {
                 getString(R.string.dialog_delete_key_title),
                 getString(R.string.key_delete_msg_v2_fmt, label, shortAddr(entry.address)),
                 getString(R.string.key_delete_confirm_btn),
-                () -> new Thread(() -> {
+                () -> com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                     try {
-                        KeyStoreManager mgr = AppGlobal.getMetaManager();
+                        KeyStoreManager mgr = metaManager;
                         boolean wasMaster = mgr.getMasterAccountId() == entry.id;
                         List<KeyStoreManager.KeyEntry> all = mgr.loadKeyEntryList();
                         for (int i = 0; i < all.size(); i++) {
@@ -712,7 +724,7 @@ public class PrivateKeyManageActivity extends BaseActivity {
                     } catch (Exception e) {
                         runOnUiThread(() -> Toast.makeText(this, R.string.toast_delete_failed, Toast.LENGTH_SHORT).show());
                     }
-                }).start(),
+                }),
                 getString(R.string.btn_cancel), null);
     }
 
@@ -777,10 +789,10 @@ public class PrivateKeyManageActivity extends BaseActivity {
             Toast.makeText(this, R.string.toast_master_enabled_hint, Toast.LENGTH_LONG).show();
         }
 
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             int affected = 0;
             try {
-                affected = AppGlobal.getMetaManager().setKeyEnabled(entry.id, checked);
+                affected = metaManager.setKeyEnabled(entry.id, checked);
             } catch (Exception e) {
                 Log.e("PrivateKeyManage", "setKeyEnabled error", e);
             }
@@ -802,7 +814,7 @@ public class PrivateKeyManageActivity extends BaseActivity {
                 Log.w("PrivateKeyManage", "启用状态保存失败, rows=" + rows + ", id=" + entry.id);
                 Toast.makeText(this, R.string.toast_enabled_save_failed, Toast.LENGTH_SHORT).show();
             });
-        }).start();
+        });
     }
 
     /**
@@ -833,11 +845,11 @@ public class PrivateKeyManageActivity extends BaseActivity {
             return;
         }
         bulkRunning = true;
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             int changed = 0;
             boolean failed = false;
             try {
-                KeyStoreManager mgr = AppGlobal.getMetaManager();
+                KeyStoreManager mgr = metaManager;
                 for (KeyStoreManager.KeyEntry e : targets) {
                     boolean want = selectAll || !e.enabled;
                     if (e.enabled == want) continue;
@@ -868,7 +880,7 @@ public class PrivateKeyManageActivity extends BaseActivity {
                     Toast.makeText(this, R.string.toast_enabled_save_failed, Toast.LENGTH_SHORT).show();
                 }
             });
-        }).start();
+        });
     }
 
     // endregion
@@ -917,10 +929,10 @@ public class PrivateKeyManageActivity extends BaseActivity {
             char[] oldPwd = oldStr.toCharArray();
             char[] newPwd = newStr.toCharArray();
             btnConfirm.setEnabled(false);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     // 改密用的是弹窗里的旧密码，旧密码能解开即已通过身份校验，与会话是否过期无关
-                    KeyStoreManager mgr = AppGlobal.getMetaManager();
+                    KeyStoreManager mgr = metaManager;
                     int count = mgr.changeCryptoKey(oldPwd, newPwd);
                     // 刚验证过一遍密码：顺手把会话补回来，避免后续任务仍提示「会话已过期」
                     AppGlobal.ensureSession(this);
@@ -948,7 +960,7 @@ public class PrivateKeyManageActivity extends BaseActivity {
                                 Toast.LENGTH_LONG).show();
                     });
                 }
-            }).start();
+            });
         });
     }
 

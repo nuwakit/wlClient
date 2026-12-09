@@ -55,6 +55,11 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // 本地 JVM 单测：让 android.util.Log 等未 mock 的框架方法返回默认值而非抛「not mocked」，
+    // 使 decodePlayerSummary 等含 Log.d 的纯解析逻辑可在 test 目录跑（阶段0 安全网）。
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
     // 1. 必须关闭！否则 AGP 会写入带随机数的加密依赖块，导致每次哈希必变
     dependenciesInfo {
         includeInApk = false

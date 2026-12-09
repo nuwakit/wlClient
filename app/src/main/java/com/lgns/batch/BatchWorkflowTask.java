@@ -302,7 +302,9 @@ public class BatchWorkflowTask {
      * </ol>
      *
      * <p>查不到就当够用：预检是加分项，一次 RPC 抖动不该把整条流程拦下，
-     * 真正的判定留给入场阶段。取的都是全批<b>最差</b>那个号——木桶效应，一个号掉队全轮作废。</p>
+     * 真正的判定留给入场阶段。<b>今日剩余场次取全批「最多」的号</b>——连打场数按号各自打满，
+     * 剩余少的号入场时自行跳过，不连累剩余多的号；<b>DAI 取全批「最差」的号</b>——DAI 不足会
+     * 发不出交易、那一轮凑不满 {@link ArenaConfig#SEATS_PER_ROUND} 座直接停摆，必须按最坏预留。</p>
      */
     static Preflight preflight(TaskLogCallback callback, List<KeyListItem> list, int wantRounds) {
         Preflight pf = new Preflight();
@@ -345,17 +347,22 @@ public class BatchWorkflowTask {
             int minRounds = want;
             String matchBlocker = null;
             int seated = 0;
+            int maxLeft = 0;
             for (String addr : addrs) {
                 ArenaContractApi.PlayerSummary s = summaries.get(addr);
                 if (s == null) continue;   // 查不到就不参与判定，交给入场阶段自己判
                 if (s.seatedInCurrentRound) seated++;
                 int left = s.entriesRemainingToday.intValue();
-                if (left < minRounds) {
-                    minRounds = Math.max(0, left);
+                if (left > maxLeft) {
+                    maxLeft = left;
                     matchBlocker = addrNo.get(addr) + " 今日已打 " + s.entriesToday + " 场";
                 }
-                if (minRounds <= 0) break;
             }
+            // 场次约束取「今日剩余最多的那个号」，不是最少：连打场数 = 本次要连打几圈，
+            // 每个号都应在自己的当日剩余里尽量打满；剩余少的号由单号入场各自判 0 跳过，
+            // 不该连累剩余多的号一起少打。旧版取 min 是木桶效应，号数 < SEATS_PER_ROUND、
+            // 缺座靠外部玩家补时纯属误伤（用户反馈「选 6 场只打 3 场」即此）。
+            minRounds = resolveRoundsByRemaining(want, maxLeft);
             if (seated > 0) {
                 // 同一轮不能重复入座：这些号要等当前轮凑满 24 座、封盘结算后才能再进
                 callback.onLog("", "ENTER", "⚠ 预检：" + seated + " 个号仍在当前轮里，"
@@ -411,6 +418,21 @@ public class BatchWorkflowTask {
             }
         }
         return pf;
+    }
+
+    /**
+     * 纯函数：按「今日剩余场次」定本次连打圈数 = {@code min(want, maxLeft)}。
+     *
+     * <p>取全批<b>最大</b>剩余（maxLeft）而非最小：连打场数是本次要连打几圈，每个号各自
+     * 在自己当日剩余里打满，剩余少的号入场时判 0 自行跳过，不该拖累剩余多的号一起少打。
+     * 抽成纯函数由 {@code PreflightRoundsTest} 锁死该语义，防止未来误退回木桶效应取 min。</p>
+     *
+     * @param want    用户配置的连打场数（已夹到 1..MAX_ENTRIES_PER_DAY）
+     * @param maxLeft 全批单号今日剩余场次的最大值（非负）
+     * @return 本次实际圈数，落在 [0, want]
+     */
+    static int resolveRoundsByRemaining(int want, int maxLeft) {
+        return Math.min(want, Math.max(0, maxLeft));
     }
 
     /** 把「场次」与「DAI」两条拦截原因拼成一句话，都为空时给兜底文案 */

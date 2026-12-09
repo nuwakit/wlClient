@@ -208,7 +208,7 @@ public class LogViewActivity extends BaseActivity {
      * 不影响已经显示的内容。</p>
      */
     private void loadLogs() {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
                 List<TaskLogItem> logList = AppLogDbHelper.getInstance(this).queryAllLogDesc();
                 runOnUiThread(() -> {
@@ -219,7 +219,7 @@ public class LogViewActivity extends BaseActivity {
             } catch (Exception e) {
                 runOnUiThread(() -> tvLogCount.setText(R.string.common_error));
             }
-        }).start();
+        });
     }
 
     /**
@@ -275,7 +275,7 @@ public class LogViewActivity extends BaseActivity {
      * <p>不先清搜索框的话，清空后会停在「没有匹配的日志」空态上，看起来像没清干净。</p>
      */
     private void doClearLogs() {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
                 AppLogDbHelper.getInstance(this).clearAllLogData();
                 runOnUiThread(() -> {
@@ -288,7 +288,7 @@ public class LogViewActivity extends BaseActivity {
                         getString(R.string.toast_clear_failed_fmt, e.getMessage()),
                         Toast.LENGTH_SHORT).show());
             }
-        }).start();
+        });
     }
 
     /**
@@ -296,7 +296,7 @@ public class LogViewActivity extends BaseActivity {
      * 每行拼成「时间 编号 类型 内容」的纯文本，方便直接贴到聊天窗口。
      */
     private void copyLogsToClipboard() {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
                 List<TaskLogItem> logList = AppLogDbHelper.getInstance(this).queryAllLogDesc();
 
@@ -332,7 +332,7 @@ public class LogViewActivity extends BaseActivity {
                 runOnUiThread(() -> Toast.makeText(this,
                         getString(R.string.toast_copy_failed_fmt, e.getMessage()), Toast.LENGTH_SHORT).show());
             }
-        }).start();
+        });
     }
 
     // endregion

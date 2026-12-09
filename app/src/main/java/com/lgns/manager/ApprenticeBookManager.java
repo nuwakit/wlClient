@@ -26,7 +26,7 @@ import java.util.Locale;
  *       （主师傅 = 批量拜师的目标），无阈值配置。</li>
  * </ul>
  */
-public class ApprenticeBookManager {
+public class ApprenticeBookManager extends BaseBookManager implements KeyPayerBook, ReceiverBook {
 
     // region 常量
 
@@ -37,21 +37,43 @@ public class ApprenticeBookManager {
     /** 元数据键：当前主师傅 id */
     private static final String META_MASTER_ID = "apprentice_master_id";
 
-    /** 数据访问层：两张表的读写都走它 */
-    private final AppLogDbHelper db;
-
     // endregion
 
     // region 构造
 
     /** 构造：只持有 ApplicationContext + 单例 DB 句柄，传 Activity 会泄漏 */
     public ApprenticeBookManager(Context ctx) {
-        this.db = AppLogDbHelper.getInstance(ctx);
+        super(ctx);
     }
 
-    /** 数据库 NULL 统一转成空串，避免上层到处判 null */
-    private static String nz(String s) {
-        return s == null ? "" : s;
+    // endregion
+
+    // region KeyPayerBook 适配（供 BaseKeyPayerListActivity 复用门徒列表骨架）
+
+    /** 门徒侧与支付方侧同构：以下方法将接口命名转发到 Apprentice 同名方法，行为一致 */
+    @Override
+    public List<ApprenticeItem> loadPayerList() {
+        return loadApprenticeList();
+    }
+
+    @Override
+    public void setPayerEnabled(long id, boolean enabled) {
+        setApprenticeEnabled(id, enabled);
+    }
+
+    @Override
+    public void updatePayerMeta(long id, String code, String groupNo) {
+        updateApprenticeMeta(id, code, groupNo);
+    }
+
+    @Override
+    public void deletePayer(long id) {
+        deleteApprentice(id);
+    }
+
+    @Override
+    public void savePayerSortOrder(List<Long> ids) {
+        saveApprenticeSortOrder(ids);
     }
 
     // endregion
@@ -89,25 +111,12 @@ public class ApprenticeBookManager {
 
     /** 该私钥是否已导入过门徒 */
     public boolean apprenticeKeyExists(long keyId) {
-        Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT COUNT(1) FROM " + T_APPRENTICE + " WHERE key_id=?",
-                new String[]{String.valueOf(keyId)});
-        try {
-            return c.moveToFirst() && c.getInt(0) > 0;
-        } finally {
-            c.close();
-        }
+        return keyExists(T_APPRENTICE, keyId);
     }
 
     /** 下一个门徒排序值 = 当前最大值 + 1 */
     private int nextApprenticeSortOrder() {
-        Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT IFNULL(MAX(sort_order),-1)+1 FROM " + T_APPRENTICE, null);
-        try {
-            return c.moveToFirst() ? c.getInt(0) : 0;
-        } finally {
-            c.close();
-        }
+        return nextSortOrder(T_APPRENTICE);
     }
 
     /**
@@ -146,39 +155,22 @@ public class ApprenticeBookManager {
 
     /** 只改编号与分组，不动引用与启用状态 */
     public void updateApprenticeMeta(long id, String code, String groupNo) {
-        ContentValues v = new ContentValues();
-        v.put("custom_code", nz(code).trim());
-        v.put("group_no", nz(groupNo));
-        db.getWritableDatabase().update(T_APPRENTICE, v, "_id=?", new String[]{String.valueOf(id)});
+        updateMeta(T_APPRENTICE, id, code, groupNo);
     }
 
     /** 只改启用状态：批量拜师只会用到启用行 */
     public void setApprenticeEnabled(long id, boolean enabled) {
-        ContentValues v = new ContentValues();
-        v.put("enabled", enabled ? 1 : 0);
-        db.getWritableDatabase().update(T_APPRENTICE, v, "_id=?", new String[]{String.valueOf(id)});
+        setEnabled(T_APPRENTICE, id, enabled);
     }
 
     /** 删门徒：只断引用，绝不动私钥管理里的原记录 */
     public void deleteApprentice(long id) {
-        db.getWritableDatabase().delete(T_APPRENTICE, "_id=?", new String[]{String.valueOf(id)});
+        deleteById(T_APPRENTICE, id);
     }
 
     /** 拖拽后整体写回排序：事务内按下标逐条 update */
     public void saveApprenticeSortOrder(List<Long> ids) {
-        if (ids == null || ids.isEmpty()) return;
-        SQLiteDatabase w = db.getWritableDatabase();
-        w.beginTransaction();
-        try {
-            for (int i = 0; i < ids.size(); i++) {
-                ContentValues v = new ContentValues();
-                v.put("sort_order", i);
-                w.update(T_APPRENTICE, v, "_id=?", new String[]{String.valueOf(ids.get(i))});
-            }
-            w.setTransactionSuccessful();
-        } finally {
-            w.endTransaction();
-        }
+        saveSortOrder(T_APPRENTICE, ids);
     }
 
     // endregion
@@ -228,25 +220,12 @@ public class ApprenticeBookManager {
 
     /** 师傅地址是否重复（忽略大小写，excludeId 用于编辑时排除自身） */
     public boolean masterExists(String address, long excludeId) {
-        Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT COUNT(1) FROM " + T_MASTER + " WHERE LOWER(address)=? AND _id<>?",
-                new String[]{nz(address).toLowerCase(Locale.ROOT), String.valueOf(excludeId)});
-        try {
-            return c.moveToFirst() && c.getInt(0) > 0;
-        } finally {
-            c.close();
-        }
+        return addressExists(T_MASTER, address, excludeId);
     }
 
     /** 下一个师傅排序值 = 当前最大值 + 1 */
     private int nextMasterSortOrder() {
-        Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT IFNULL(MAX(sort_order),-1)+1 FROM " + T_MASTER, null);
-        try {
-            return c.moveToFirst() ? c.getInt(0) : 0;
-        } finally {
-            c.close();
-        }
+        return nextSortOrder(T_MASTER);
     }
 
     /** 新增师傅：地址严格校验 + 全局去重；第一条自动成为主师傅 */
@@ -293,47 +272,28 @@ public class ApprenticeBookManager {
 
     /** 只改启用状态 */
     public void setMasterEnabled(long id, boolean enabled) {
-        ContentValues v = new ContentValues();
-        v.put("enabled", enabled ? 1 : 0);
-        db.getWritableDatabase().update(T_MASTER, v, "_id=?", new String[]{String.valueOf(id)});
+        setEnabled(T_MASTER, id, enabled);
     }
 
     /** 删师傅；若删的正好是主师傅，同时把主号重置为 -1（不自动顺移给下一个） */
     public void deleteMaster(long id) {
-        db.getWritableDatabase().delete(T_MASTER, "_id=?", new String[]{String.valueOf(id)});
+        deleteById(T_MASTER, id);
         if (getMasterMasterId() == id) setMasterMasterId(-1);
     }
 
     /** 拖拽后整体写回排序 */
     public void saveMasterSortOrder(List<Long> ids) {
-        if (ids == null || ids.isEmpty()) return;
-        SQLiteDatabase w = db.getWritableDatabase();
-        w.beginTransaction();
-        try {
-            for (int i = 0; i < ids.size(); i++) {
-                ContentValues v = new ContentValues();
-                v.put("sort_order", i);
-                w.update(T_MASTER, v, "_id=?", new String[]{String.valueOf(ids.get(i))});
-            }
-            w.setTransactionSuccessful();
-        } finally {
-            w.endTransaction();
-        }
+        saveSortOrder(T_MASTER, ids);
     }
 
     /** 取主师傅 id；解析失败或未设置返回 -1 */
     public long getMasterMasterId() {
-        String raw = db.getMetaValue(META_MASTER_ID, "-1");
-        try {
-            return Long.parseLong(raw == null ? "-1" : raw.trim());
-        } catch (Exception e) {
-            return -1;
-        }
+        return getMetaMasterId(META_MASTER_ID);
     }
 
     /** 指定主师傅 id（传 -1 取消） */
     public void setMasterMasterId(long id) {
-        db.putMetaValue(META_MASTER_ID, String.valueOf(id));
+        putMetaMasterId(META_MASTER_ID, id);
     }
 
     /** 主师傅（批量拜师的目标）：优先取被指定的那条，找不到就回落到第一个启用行 */
@@ -348,6 +308,51 @@ public class ApprenticeBookManager {
             if (p.enabled) return p;
         }
         return all.isEmpty() ? null : all.get(0);
+    }
+
+    // endregion
+
+    // region ReceiverBook 适配（供 BaseReceiverListActivity 复用师傅列表骨架）
+
+    /** 师傅侧与接收方侧同构：以下方法将接口命名转发到 Master 同名方法，行为一致 */
+    @Override
+    public List<PayerItem> loadReceiverList() {
+        return loadMasterList();
+    }
+
+    @Override
+    public long getReceiverMasterId() {
+        return getMasterMasterId();
+    }
+
+    @Override
+    public void setReceiverEnabled(long id, boolean enabled) {
+        setMasterEnabled(id, enabled);
+    }
+
+    @Override
+    public void saveReceiverSortOrder(List<Long> ids) {
+        saveMasterSortOrder(ids);
+    }
+
+    @Override
+    public void deleteReceiver(long id) {
+        deleteMaster(id);
+    }
+
+    @Override
+    public PayerItem addReceiver(String code, String groupNo, String rawAddress) throws Exception {
+        return addMaster(code, groupNo, rawAddress);
+    }
+
+    @Override
+    public void updateReceiver(long id, String code, String groupNo, String rawAddress) throws Exception {
+        updateMaster(id, code, groupNo, rawAddress);
+    }
+
+    @Override
+    public void setReceiverMasterId(long id) {
+        setMasterMasterId(id);
     }
 
     // endregion

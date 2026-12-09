@@ -24,7 +24,6 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.lgns.helper.StatusTipDialog;
-import com.lgns.manager.AppGlobal;
 import com.lgns.manager.AppLogDbHelper;
 import com.lgns.manager.KeyStoreManager;
 import com.lgns.R;
@@ -46,6 +45,14 @@ public class GroupManageActivity extends BaseActivity {
     private TextView tvGroupTotal, tvSummaryGroups, tvSummaryKeys;
     private View cardSummary;
     private GroupAdapter adapter;
+    /**
+     * 元数据实例（构造注入，替代逐处 {@code AppGlobal.getMetaManager()} 静态穿透）。
+     *
+     * <p>分组页只对它做私钥库的元数据读写（数行数、改组名），全程不解密；自建实例
+     * 永不持有会话密码，因此不会绕过空闲锁定，比缓存会话实例更安全。底层 {@code db}
+     * 仍是 {@link AppLogDbHelper} 单例，读写目标与原实现一致。</p>
+     */
+    private KeyStoreManager metaManager;
     /** 分组名列表：顺序即展示顺序，拖拽只改这份内存，松手后落盘到 sort_order */
     private List<String> groupList;
 
@@ -112,6 +119,8 @@ public class GroupManageActivity extends BaseActivity {
 
         FloatingActionButton fabAdd = findViewById(R.id.fab_add);
         fabAdd.setOnClickListener(v -> showAddDialog(null));
+
+        metaManager = new KeyStoreManager(this);
     }
 
     @Override
@@ -126,12 +135,12 @@ public class GroupManageActivity extends BaseActivity {
 
     /** 后台读分组表与账号总数，回 UI 线程一次刷新统计与空态 */
     private void loadGroups() {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             groupList = AppLogDbHelper.getInstance(this).queryAllGroups();
             int keyCount = 0;
             try {
                 // 数行数只是元数据：走会话门会让会话过期后这里静默变成 0
-                keyCount = AppGlobal.getMetaManager().loadKeyEntryList().size();
+                keyCount = metaManager.loadKeyEntryList().size();
             } catch (Exception ignored) {
             }
             final int totalKeys = keyCount;
@@ -146,17 +155,17 @@ public class GroupManageActivity extends BaseActivity {
                 tvEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
                 rvGroups.setVisibility(empty ? View.GONE : View.VISIBLE);
             });
-        }).start();
+        });
     }
 
     /** 拖拽结束后把当前顺序逐行写入 sort_order（后台线程，索引从 0 起） */
     private void saveGroupOrder() {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             AppLogDbHelper db = AppLogDbHelper.getInstance(this);
             for (int i = 0; i < groupList.size(); i++) {
                 db.updateGroupSortOrder(groupList.get(i), i);
             }
-        }).start();
+        });
     }
 
     // endregion
@@ -226,7 +235,7 @@ public class GroupManageActivity extends BaseActivity {
                 dialog.dismiss();
                 return;
             }
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 AppLogDbHelper db = AppLogDbHelper.getInstance(this);
                 boolean exists = db.groupExists(name);
                 if (isRename) {
@@ -255,7 +264,7 @@ public class GroupManageActivity extends BaseActivity {
                         loadGroups();
                     });
                 }
-            }).start();
+            });
         });
     }
 
@@ -273,7 +282,7 @@ public class GroupManageActivity extends BaseActivity {
      * 确认后先删分组、再把同组账号的 group_no 清空（归入未分组）。
      */
     private void showDeleteConfirm(String name) {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             int usedCount = countKeysInGroup(name);
             String hint = usedCount > 0
                     ? getString(R.string.grp_delete_has_keys_fmt, usedCount)
@@ -283,13 +292,13 @@ public class GroupManageActivity extends BaseActivity {
                     getString(R.string.dialog_delete_group_title),
                     getString(R.string.grp_delete_msg_v2_fmt, name, hint),
                     getString(R.string.grp_delete_confirm_btn),
-                    () -> new Thread(() -> {
+                    () -> com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                         boolean ok = AppLogDbHelper.getInstance(this).deleteGroup(name) > 0;
                         // 同组账号的 group_no 一并清空：否则账号挂着已删除的组名，
                         // 列表归到“未分组”但库里仍是旧名字，编辑保存时会被静默改组
                         if (ok) {
                             try {
-                                AppGlobal.getMetaManager().renameKeyGroup(name, "");
+                                metaManager.renameKeyGroup(name, "");
                             } catch (Exception ignored) {}
                         }
                         runOnUiThread(() -> {
@@ -297,9 +306,9 @@ public class GroupManageActivity extends BaseActivity {
                                     Toast.LENGTH_SHORT).show();
                             loadGroups();
                         });
-                    }).start(),
+                    }),
                     getString(R.string.btn_cancel), null));
-        }).start();
+        });
     }
 
     // endregion
@@ -310,7 +319,7 @@ public class GroupManageActivity extends BaseActivity {
     private int countKeysInGroup(String groupName) {
         int count = 0;
         try {
-            KeyStoreManager mgr = AppGlobal.getMetaManager();
+            KeyStoreManager mgr = metaManager;
             for (KeyStoreManager.KeyEntry e : mgr.loadKeyEntryList()) {
                 if (groupName.equals(e.groupNo)) count++;
             }
@@ -323,7 +332,7 @@ public class GroupManageActivity extends BaseActivity {
         try {
             // 一条 UPDATE ... WHERE group_no=? 改完同组记录；
             // 旧实现读整表再 saveKeyEntryList，会把期间改动的开关状态回滚
-            AppGlobal.getMetaManager().renameKeyGroup(oldName, newName);
+            metaManager.renameKeyGroup(oldName, newName);
         } catch (Exception ignored) {}
     }
 

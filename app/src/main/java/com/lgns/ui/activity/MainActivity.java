@@ -30,6 +30,7 @@ import com.lgns.manager.KeyStoreManager;
 import com.lgns.helper.MainDialogHelper;
 import com.lgns.helper.MainMenuHelper;
 import com.lgns.helper.MainDataLoader;
+import com.lgns.helper.MainStatsBinder;
 import com.lgns.BuildConfig;
 import com.lgns.R;
 import com.lgns.task.TaskLogCallback;
@@ -42,9 +43,7 @@ import org.web3j.protocol.Web3j;
 import org.web3j.crypto.ECKeyPair;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 
-import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -70,6 +69,13 @@ import java.util.Map;
  * <p>统计口径以链上同步结果为准，本地只保留上一次快照用于首屏兜底，两者在界面上用同步状态区分。</p>
  */
 public class MainActivity extends BaseActivity implements TaskLogCallback, BatchFundTask.ButtonStateController {
+
+    /**
+     * 元数据实例（构造注入，替代逐处 {@code AppGlobal} 元数据静态穿透）。
+     *
+     * <p>仅用于纯元数据读写（清单/主号）；会话门控、任务闸门、空闲/日志调度等仍走 {@code AppGlobal}。</p>
+     */
+    private KeyStoreManager metaManager;
 
     // region 视图与数据
 
@@ -131,15 +137,13 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
     private MainDialogHelper dialogHelper;
     /** 齿轮菜单：各管理页与配置页的入口 */
     private MainMenuHelper menuHelper;
+    /** 统计面板绑定器：汇总栏取值与渲染（阶段5 拆出，MainActivity 保留同名转调桩） */
+    private MainStatsBinder statsBinder;
 
-    // 控件引用：账号统计列表与汇总行
+    // 控件引用：账号统计列表
     private RecyclerView rvAccountList;
     private AccountStatsAdapter accountStatsAdapter;
-
-    private TextView tvSummaryEnter, tvSummaryTodayWin, tvSummaryTotalWin, tvSummaryPrize;
-    private TextView tvSummaryEnterLabel;
-    // 汇总行下方的同步细进度条：批量查询期间显示，查完隐藏
-    private ProgressBar pbStatsSync;
+    // 汇总栏视图（5 个 TextView + 同步进度条）已移交 MainStatsBinder 持有（见 statsBinder）
 
     private volatile boolean isTaskRunning = false;
     /**
@@ -192,15 +196,18 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         AppGlobal.setAppContext(getApplicationContext());
         sInstance = new java.lang.ref.WeakReference<>(this);
         setContentView(R.layout.activity_main);
+        metaManager = new KeyStoreManager(this);
 
         rvAccountList = findViewById(R.id.rv_account_list);
 
-        tvSummaryEnter = findViewById(R.id.tv_summary_enter);
-        tvSummaryEnterLabel = findViewById(R.id.tv_summary_enter_label);
-        pbStatsSync = findViewById(R.id.pb_stats_sync);
-        tvSummaryTodayWin = findViewById(R.id.tv_summary_today_win);
-        tvSummaryTotalWin = findViewById(R.id.tv_summary_total_win);
-        tvSummaryPrize = findViewById(R.id.tv_summary_prize);
+        TextView tvSummaryEnter = findViewById(R.id.tv_summary_enter);
+        TextView tvSummaryEnterLabel = findViewById(R.id.tv_summary_enter_label);
+        ProgressBar pbStatsSync = findViewById(R.id.pb_stats_sync);
+        TextView tvSummaryTodayWin = findViewById(R.id.tv_summary_today_win);
+        TextView tvSummaryTotalWin = findViewById(R.id.tv_summary_total_win);
+        TextView tvSummaryPrize = findViewById(R.id.tv_summary_prize);
+        statsBinder = new MainStatsBinder(this, tvSummaryEnterLabel, tvSummaryEnter,
+                tvSummaryTodayWin, tvSummaryTotalWin, tvSummaryPrize, pbStatsSync);
 
         rvAccountList.setLayoutManager(new LinearLayoutManager(this));
         accountStatsAdapter = new AccountStatsAdapter();
@@ -227,7 +234,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         // 自动过程提示（定时清理等）只上屏、不落库
         AppGlobal.setUiLogCallback((keyNo, type, msg) -> appendUiLog(keyNo, msg));
 
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
                 AppGlobal.initKeyManager(getApplicationContext());
                 runOnUiThread(() -> {
@@ -244,7 +251,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                     applyButtonEnabledState();
                 });
             }
-        }).start();
+        });
     }
 
     // endregion
@@ -326,7 +333,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         btnBatchFuze.setOnClickListener(v -> onTaskButtonClick(this::handleBatchFuzeClick));
 
         // 统计加载失败时，汇总栏兼作重试入口（其他状态下点按无副作用）
-        tvSummaryEnter.setOnClickListener(v -> {
+        statsBinder.setEnterClickListener(v -> {
             if (statsPhase == STATS_FAILED) loadStatsOverview();
         });
 
@@ -391,7 +398,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         // 密码弹窗阶段不锁按钮：取消或输错都要保持可点，密码校验通过后才进入任务锁定
         dialogHelper.showDecryptPasswordDialog(pwdCharArray -> {
             beginTask(tbMint);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     BatchMintTask.batchMintAllResume(getApplicationContext(), this, enabledList, pwdCharArray);
                 } catch (Exception e) {
@@ -401,7 +408,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                     Arrays.fill(pwdCharArray, (char) 0);
                     runOnUiThread(this::endTask);
                 }
-            }).start();
+            });
         });
     }
 
@@ -429,7 +436,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         // 密码弹窗阶段不锁按钮：取消或输错都要保持可点，密码校验通过后才进入任务锁定
         dialogHelper.showDecryptPasswordDialog(pwdCharArray -> {
             beginTask(tbFuze);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     BatchFuzeTask.batchFuzeAllResume(getApplicationContext(), this, enabledList, pwdCharArray);
                 } catch (Exception e) {
@@ -439,7 +446,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                     Arrays.fill(pwdCharArray, (char) 0);
                     runOnUiThread(this::endTask);
                 }
-            }).start();
+            });
         });
     }
 
@@ -476,7 +483,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
             // 圈数在启动前读一次：之后配置页已被锁，但这个值也不再回读，避免“显示 12、实际打 1”
             final int rounds = ArenaConfig.enterRounds;
             beginTask(tbEnter);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     // 自动补币（系统配置开关，默认开）：入场前先按批量充值同口径检查各号门票，
                     // 不够的由主号补齐。补完后固定等 5 秒再入场：多节点间区块同步有延迟，
@@ -499,7 +506,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                     Arrays.fill(pwdCharArray, (char) 0);
                     runOnUiThread(this::endTask);
                 }
-            }).start();
+            });
         });
     }
 
@@ -524,7 +531,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         // 密码弹窗阶段不锁按钮：取消或输错都要保持可点，密码校验通过后才进入任务锁定
         dialogHelper.showDecryptPasswordDialog(pwdCharArray -> {
             beginTask(tbClaim);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     BatchClaimTask.batchClaimAllResume(getApplicationContext(), this, currentPlayMode, enabledList, pwdCharArray);
                 } catch (Exception e) {
@@ -534,7 +541,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                     Arrays.fill(pwdCharArray, (char) 0);
                     runOnUiThread(this::endTask);
                 }
-            }).start();
+            });
         });
     }
 
@@ -573,7 +580,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
             // 圈数在启动前读一次，三个步骤（充值目标/预检/入场）共用，中途改配置影响不到这批
             final int rounds = ArenaConfig.enterRounds;
             beginTask(tbWorkflow);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     BatchWorkflowTask.fullArenaWorkflowResume(getApplicationContext(), this, 2, rounds,
                             currentPlayMode, enabledList, pwdCharArray);
@@ -584,7 +591,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                     Arrays.fill(pwdCharArray, (char) 0);
                     runOnUiThread(this::endTask);
                 }
-            }).start();
+            });
         });
     }
 
@@ -870,17 +877,17 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
             long clearIntervalMs = getClearIntervalMs(ArenaConfig.autoClearIntervalValue, ArenaConfig.autoClearIntervalUnitIndex);
 
             if (now - lastClearTs >= clearIntervalMs) {
-                new Thread(() -> {
+                com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                     try {
                         // 清空私钥是纯数据库操作，不需要密码；走会话门的话，
                         // 冷启动时 initKeyManager 还在另一个线程里跑，这里必然抛异常，自动清除等于失效
-                        KeyStoreManager mgr = AppGlobal.getMetaManager();
+                        KeyStoreManager mgr = metaManager;
                         mgr.clearAllKeys();
                         spTs.edit().putLong("last_clear_timestamp", now).apply();
                         runOnUiThread(() -> appendUiLog(null, "警告：检测到自动清除计时到期，打开 APP 自动清空全部私钥！"));
                     } catch (Exception ignored) {
                     }
-                }).start();
+                });
             }
         }
 
@@ -890,7 +897,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
             long logClearIntervalMs = getClearIntervalMs(ArenaConfig.logClearIntervalValue, ArenaConfig.logClearIntervalUnitIndex);
 
             if (now - lastLogClearTs >= logClearIntervalMs) {
-                new Thread(() -> {
+                com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                     try {
                         long cutoff = now - logClearIntervalMs;
                         AppLogDbHelper dbHelper = AppLogDbHelper.getInstance(this);
@@ -904,7 +911,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                         }
                     } catch (Exception ignored) {
                     }
-                }).start();
+                });
             }
 
             // 启动定时清理日志调度器（App 运行期间按间隔删除旧记录）
@@ -972,7 +979,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
     private void showIdleUnlockDialog() {
         pendingIdleUnlock = false;
         if (isFinishing() || isDestroyed()) return;
-        dialogHelper.showDecryptPasswordDialog(pwdCharArray -> new Thread(() -> {
+        dialogHelper.showDecryptPasswordDialog(pwdCharArray -> com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
                 AppGlobal.initKeyManager(getApplicationContext());
                 runOnUiThread(() -> {
@@ -987,7 +994,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
             } finally {
                 Arrays.fill(pwdCharArray, (char) 0);
             }
-        }).start());
+        }));
     }
 
     // endregion
@@ -1066,7 +1073,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         final long timeMs = System.currentTimeMillis();
         appendLogToUi(safeKeyNo, msg, timeMs);
         // 只有用户主动触发的操作（批量任务、密钥增删等）才落库
-        new Thread(() -> AppLogDbHelper.getInstance(this).insertLog(safeKeyNo, safeType, msg, timeMs)).start();
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> AppLogDbHelper.getInstance(this).insertLog(safeKeyNo, safeType, msg, timeMs));
     }
 
     /**
@@ -1240,7 +1247,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
      */
     @Override
     public void onKeyFailure(String keyNo, String failType, String reason) {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
                 String today = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
                 // 查找对应的 groupNo
@@ -1256,7 +1263,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                 // 失败留档（日志中亦有记录），不再驱动任何 UI
                 AppLogDbHelper.getInstance(this).insertFailure(0, keyNo, groupNo, today, failType, reason);
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     // endregion
@@ -1322,24 +1329,17 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         accountStatsAdapter.setItems(items);
         int addrCount = countAddresses(getDisplayKeyItems());
         // 标签里直接写出地址数：分母是“地址数 × 12”，不写出来很容易被误读
-        tvSummaryEnterLabel.setText(getString(R.string.summary_enter_label_fmt, addrCount));
+        statsBinder.setEnterLabel(addrCount);
         // 分组变更不重拉链上：行值已全部继承自旧数据，直接按就绪态展示，不走占位符（失败态保留，不当成已加载）
         if (!repullChain && statsPhase != STATS_FAILED) statsPhase = STATS_READY;
         if (statsPhase == STATS_READY) {
-            tvSummaryEnter.setText(sumEnter + "/" + (addrCount * 12));
-            tvSummaryTodayWin.setText((addrCount > 0 && knownToday == 0)
-                    ? getString(R.string.common_placeholder) : String.valueOf(sumTodayWin));
-            tvSummaryTotalWin.setText(String.valueOf(sumTotalWin));
-            tvSummaryPrize.setText(formatToken(sumEarnings));
+            statsBinder.showReadyValues(sumEnter, addrCount, knownToday, sumTodayWin, sumTotalWin, sumEarnings);
         } else if (statsPhase == STATS_FAILED) {
             showStatsUnavailable();
         } else {
             // 首轮链上统计还没回来：数值位一律占位（进度由汇总行下方的细进度条表达），
             // 别把占位 0 当成真实合计
-            tvSummaryEnter.setText(R.string.common_placeholder);
-            tvSummaryTodayWin.setText(R.string.common_placeholder);
-            tvSummaryTotalWin.setText(R.string.common_placeholder);
-            tvSummaryPrize.setText(R.string.common_placeholder);
+            statsBinder.showPlaceholders();
         }
         if (repullChain) {
             loadStatsOverview();
@@ -1350,31 +1350,21 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         }
     }
 
-    // 统计不可用：汇总栏改成提示语兼重试入口，避免用户把占位 0 当真实数据
+    // 统计不可用：汇总栏改成提示语兼重试入口（实现已移至 MainStatsBinder，这里保留同名转调桩）
     private void showStatsUnavailable() {
-        showSyncBar(false);
-        tvSummaryEnter.setText(R.string.stats_load_failed_retry);
-        tvSummaryTodayWin.setText(R.string.common_placeholder);
-        tvSummaryTotalWin.setText(R.string.common_placeholder);
-        tvSummaryPrize.setText(R.string.common_placeholder);
+        statsBinder.showStatsUnavailable();
     }
 
-    // 同步细进度条开关：整列表的同步信号只在这里表达，不在行上重复；
-    // 显示时把进度归零，避免上一次刷新的比例残留
+    // 同步细进度条开关（实现已移至 MainStatsBinder，这里保留同名转调桩）
     private void showSyncBar(boolean show) {
-        if (pbStatsSync != null) {
-            if (show) pbStatsSync.setProgress(0);
-            pbStatsSync.setVisibility(show ? View.VISIBLE : View.GONE);
-        }
+        statsBinder.showSyncBar(show);
     }
 
     /**
-     * 同步进度条按比例推进：进度按「三波查询」计，第一波主体数据、第二波今日冠军、
-     * 第三波待领额度，各占一份。用确定进度而不是一直转的不确定条，地址多时用户能看到数字在涨。
+     * 同步进度条按比例推进（实现已移至 MainStatsBinder，这里保留同名转调桩）。
      */
     private void updateSyncProgress(int doneUnits, int totalUnits) {
-        if (pbStatsSync == null || totalUnits <= 0) return;
-        pbStatsSync.setProgress((int) Math.min(100L, doneUnits * 100L / totalUnits));
+        statsBinder.updateSyncProgress(doneUnits, totalUnits);
     }
 
     /** 把屏上已有的账号统计快照给其他页（锦标赛统计用来继承已加载的冠军次数，避免重复请求链上） */
@@ -1393,13 +1383,13 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
      * 按钮重新进入「等统计回填」状态。调试模式下展示源换成固定地址池，但真实清单不动。</p>
      */
     private void loadKeyListLocalOnly(StatsReadyCallback onLoaded) {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             List<AccountStatsAdapter.DisplayItem> placeholderItems = new ArrayList<>();
             List<KeyListItem> newItems = new ArrayList<>();
             boolean ok = true;
             try {
                 // 元数据实例：读清单不解密，所以会话过期也照常出数据（走会话门会整页变空）
-                KeyStoreManager mgr = AppGlobal.getMetaManager();
+                KeyStoreManager mgr = metaManager;
                 List<KeyStoreManager.KeyEntry> originEntryList = mgr.loadKeyEntryList();
 
                 List<KeyStoreManager.KeyEntry> unique = new ArrayList<>();
@@ -1495,7 +1485,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                 applyButtonEnabledState();
                 if (onLoaded != null) onLoaded.onReady(fItems);
             });
-        }).start();
+        });
     }
 
     /**
@@ -1573,7 +1563,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
             if (it.pending) it.todayChampion = -1;
         }
 
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             Web3j web3j = null;
             try {
                 web3j = Web3AndroidUtil.dialAny();
@@ -1772,7 +1762,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                     try { web3j.shutdown(); } catch (Exception ignore) {}
                 }
             }
-        }).start();
+        });
     }
 
     /**
@@ -1811,58 +1801,17 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
     }
 
     /**
-     * 按当前已回填的行重算汇总栏（同步进度由顶部细进度条表达，这里只出数字）。
-     *
-     * <p>口径：pending/unknown 行整体排除；今日冠军为 -1 的行只不计该列。
-     * 今日入场分母固定为「账号数 × 12」（合约每地址每日上限）。</p>
+     * 按当前已回填的行重算汇总栏（实现已移至 MainStatsBinder，这里保留同名转调桩）。
      */
     private void refreshSummary(List<AccountStatsAdapter.AccountStatsItem> rows, int total) {
-        int sumEnter = 0, sumTodayWin = 0, sumTotalWin = 0, knownToday = 0;
-        BigInteger sumEarnings = BigInteger.ZERO;
-        for (AccountStatsAdapter.AccountStatsItem it : rows) {
-            if (it.pending || it.unknown) continue;
-            sumEnter += it.entriesToday;
-            // todayChampion 为 -1 表示该行今日冠军还没查到：不计入合计，也不能显示成 0
-            if (it.todayChampion >= 0) {
-                sumTodayWin += it.todayChampion;
-                knownToday++;
-            }
-            sumTotalWin += it.totalChampion;
-            if (it.totalEarnings != null) sumEarnings = sumEarnings.add(it.totalEarnings);
-        }
-        tvSummaryEnterLabel.setText(getString(R.string.summary_enter_label_fmt, total));
-        // 分母 = 账号数 × 每日上限（合约 MAX_ENTRIES_PER_DAY），不写死 12：
-        // 与连打场数的默认值同源，日后合约调整日上限时这里不会先跑偏
-        tvSummaryEnter.setText(sumEnter + "/" + (total * ArenaConfig.MAX_ENTRIES_PER_DAY));
-        // 一个今日冠军都没拿到时给占位：写 0 会被误读成“今天都没赢”
-        tvSummaryTodayWin.setText((total > 0 && knownToday == 0)
-                ? getString(R.string.common_placeholder) : String.valueOf(sumTodayWin));
-        tvSummaryTotalWin.setText(String.valueOf(sumTotalWin));
-        tvSummaryPrize.setText(formatToken(sumEarnings));
+        statsBinder.refreshSummary(rows, total);
     }
 
     /**
-     * 净收益口径（与合约一致）：每场返还 100 本金 + 0.8 安慰奖，夺冠另得 200 甲子俸（60 天释放），
-     * 成本是每场 100 门票。甲子俸按全额计入、不做时间折现；算出来为负按 0 显示。
+     * 净收益口径（实现已移至 MainStatsBinder，这里保留同名转调桩）。
      */
     private static BigInteger calcNetEarnings(ArenaContractApi.PlayerSummary s) {
-        BigInteger battles = s.battles != null ? s.battles : BigInteger.ZERO;
-        BigInteger championships = s.championships != null ? s.championships : BigInteger.ZERO;
-        BigInteger loserPayout = new BigDecimal("100.8").multiply(BigDecimal.TEN.pow(18)).toBigInteger();
-        BigInteger jiaziGrant = new BigDecimal("200").multiply(BigDecimal.TEN.pow(18)).toBigInteger();
-        BigInteger entryFee = new BigDecimal("100").multiply(BigDecimal.TEN.pow(18)).toBigInteger();
-        BigInteger net = battles.multiply(loserPayout)
-                .add(championships.multiply(jiaziGrant))
-                .subtract(battles.multiply(entryFee));
-        return net.signum() < 0 ? BigInteger.ZERO : net;
-    }
-
-    /** 金额展示：wei 转 18 位小数并保留 2 位（四舍五入） */
-    private String formatToken(BigInteger wei) {
-        if (wei == null) return "0.00";
-        BigDecimal bd = new BigDecimal(wei)
-                .divide(new BigDecimal(BigInteger.TEN.pow(18)), 2, RoundingMode.HALF_UP);
-        return bd.toPlainString();
+        return MainStatsBinder.calcNetEarnings(s);
     }
 
     /**
@@ -1899,7 +1848,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
         dialogHelper.showDecryptPasswordDialog(pwdCharArray -> {
             final int rounds = ArenaConfig.enterRounds;
             beginTask(tbFund);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     BatchFundTask.executeAutoFund(getEnabledKeyItems(), pwdCharArray, this, rounds);
                 } catch (Exception e) {
@@ -1909,7 +1858,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                     Arrays.fill(pwdCharArray, (char) 0);
                     runOnUiThread(this::endTask);
                 }
-            }).start();
+            });
         });
     }
 

@@ -74,7 +74,7 @@ public class MasterDiscipleStatsActivity extends BaseActivity {
         pbLoading.setVisibility(View.VISIBLE);
         svResult.setVisibility(View.GONE);
         layoutEmpty.setVisibility(View.GONE);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             // 先在本地读门徒名单（SQLite），再上链逐个比对
             final List<ApprenticeItem> disciples = new ApprenticeBookManager(this).loadApprenticeList();
             int count = 0;
@@ -156,7 +156,7 @@ public class MasterDiscipleStatsActivity extends BaseActivity {
                 }
                 svResult.setVisibility(View.VISIBLE);
             });
-        }).start();
+        });
     }
 
     private void showEmpty(String msg) {

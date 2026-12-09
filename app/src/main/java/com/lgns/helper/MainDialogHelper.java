@@ -50,6 +50,15 @@ import java.util.Map;
  */
 public class MainDialogHelper {
     private final MainActivity activity;
+
+    /**
+     * 元数据实例（构造注入，替代逐处 {@code AppGlobal} 元数据静态穿透）。
+     *
+     * <p>弹窗对私钥库只做元数据读写与“入参密码”的添加/试解（addPrivateKey/testDecrypt 都显式
+     * 传密码），实例本身永不持有会话密码，不会绕过空闲锁定；会话解锁仍走 {@code AppGlobal.ensureSession}。
+     * 底层 db 同为 {@code AppLogDbHelper} 单例，读写目标与原实现一致。</p>
+     */
+    private final KeyStoreManager metaManager;
     /**
      * 预留给链上余额查询的防重入开关。
      *
@@ -92,6 +101,7 @@ public class MainDialogHelper {
     /** 只持有宿主 Activity：弹窗需要它的 Context 与当前列表快照，不另建状态 */
     public MainDialogHelper(MainActivity activity) {
         this.activity = activity;
+        this.metaManager = new KeyStoreManager(activity);
     }
 
     /** 返回统一使用 {@code AppDialog} 样式的 Builder：全局只此一处，避免各弹窗样式分叉 */
@@ -237,10 +247,10 @@ public class MainDialogHelper {
             }
             activity.tempUserCryptoKey = userKeyStr.toCharArray();
             final String userInputGroupNo = groupNoInput;
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     // 加密用的是弹窗里自带的密码，与会话无关；走会话门会让会话过期后永远“添加失败”
-                    KeyStoreManager mgr = AppGlobal.getMetaManager();
+                    KeyStoreManager mgr = metaManager;
                     mgr.addPrivateKey(fullPrivateKey, activity.tempUserCryptoKey, userInputGroupNo);
                     activity.runOnUiThread(() -> {
                         activity.appendLog(userInputGroupNo, "", "密钥添加完成");
@@ -252,7 +262,7 @@ public class MainDialogHelper {
                         activity.appendLog("", "", "错误：添加密钥失败：" + e.getMessage());
                     });
                 }
-            }).start();
+            });
         });
     }
 
@@ -377,12 +387,12 @@ public class MainDialogHelper {
             btnConfirm.setEnabled(false);
             btnConfirm.setClickable(false);
             btnConfirm.setAlpha(0.6f);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 boolean testOk;
                 try {
                     // 试解必须用元数据实例：会话过期时 getKeyStoreManager() 会直接抛，
                     // 结果被当成“密码错误”，用户输多少遍都解不开
-                    KeyStoreManager mgr = AppGlobal.getMetaManager();
+                    KeyStoreManager mgr = metaManager;
                     mgr.testDecrypt(firstCipher, pwdCharArray);
                     // 密码已通过 GCM 认证：顺手恢复会话，后面的批量任务才能解密
                     AppGlobal.ensureSession(activity);
@@ -411,7 +421,7 @@ public class MainDialogHelper {
                         focusPwdInput(etPwd);
                     }
                 });
-            }).start();
+            });
         });
     }
 
@@ -498,10 +508,10 @@ public class MainDialogHelper {
 
     /** 清空数据库日志（不再弹二次确认，调用方已在菜单里做过提示） */
     public void showConfirmClearLogDb() {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             AppLogDbHelper.getInstance(activity).clearAllLog();
             activity.runOnUiThread(() -> activity.appendLog("", "", "数据库日志已全部清空"));
-        }).start();
+        });
     }
 
     /**
@@ -513,10 +523,10 @@ public class MainDialogHelper {
         styledDialog()
                 .setTitle(R.string.dialog_clear_all_title)
                 .setMessage(R.string.dialog_clear_all_msg)
-                .setPositiveButton(R.string.btn_clear_confirm, (d, w) -> new Thread(() -> {
+                .setPositiveButton(R.string.btn_clear_confirm, (d, w) -> com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                     try {
                         // 清空私钥是纯数据库操作，不需要密码
-                        KeyStoreManager mgr = AppGlobal.getMetaManager();
+                        KeyStoreManager mgr = metaManager;
                         mgr.clearAllKeys();
                         activity.runOnUiThread(() -> {
                             activity.appendLog("", "", activity.getString(R.string.log_keys_cleared));
@@ -526,7 +536,7 @@ public class MainDialogHelper {
                         activity.runOnUiThread(() -> activity.appendLog("", "",
                                 activity.getString(R.string.log_clear_error_fmt, e.getMessage())));
                     }
-                }).start())
+                }))
                 .setNegativeButton(R.string.btn_cancel, null)
                 .show();
     }
@@ -554,10 +564,10 @@ public class MainDialogHelper {
         styledDialog()
                 .setTitle(R.string.dialog_delete_title)
                 .setMessage(activity.getString(R.string.dialog_delete_msg_fmt, deletePosList.size()))
-                .setPositiveButton(R.string.btn_delete_confirm, (d, w) -> new Thread(() -> {
+                .setPositiveButton(R.string.btn_delete_confirm, (d, w) -> com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                     try {
                         // 删除也是纯数据库操作，不需要密码
-                        KeyStoreManager mgr = AppGlobal.getMetaManager();
+                        KeyStoreManager mgr = metaManager;
                         for (int i = deletePosList.size() - 1; i >= 0; i--) {
                             int pos = deletePosList.get(i);
                             mgr.removeByIndex(pos);
@@ -570,7 +580,7 @@ public class MainDialogHelper {
                         activity.runOnUiThread(() -> activity.appendLog("", "",
                                 activity.getString(R.string.log_delete_error_fmt, e.getMessage())));
                     }
-                }).start())
+                }))
                 .setNegativeButton(R.string.btn_cancel, null)
                 .show();
     }
@@ -597,7 +607,7 @@ public class MainDialogHelper {
         long masterId;
         try {
             // 读主号只是元数据：走会话门会让会话过期后永远弹“未设置主号”
-            masterId = AppGlobal.getMetaManager().getMasterAccountId();
+            masterId = metaManager.getMasterAccountId();
         } catch (Exception e) {
             masterId = -1;
         }

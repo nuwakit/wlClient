@@ -24,7 +24,6 @@ import com.lgns.R;
 import com.lgns.helper.PasswordStrengthDialog;
 import com.lgns.helper.StatusTipDialog;
 import com.lgns.manager.AddressBookManager;
-import com.lgns.manager.AppGlobal;
 import com.lgns.manager.AppLogDbHelper;
 import com.lgns.manager.KeyStoreManager;
 import com.lgns.model.PayerItem;
@@ -50,6 +49,9 @@ import java.util.Map;
  * <p>改动只影响后续转账的分配，不会追溯已发生的交易。</p>
  */
 public class PayerManageActivity extends BaseActivity implements PayerAdapter.Listener {
+
+    /** 元数据实例（构造注入，替代 {@code AppGlobal} 元数据静态穿透；本页仅读写元数据/入参密码，不解密） */
+    private KeyStoreManager metaManager;
 
     // region 视图与数据
 
@@ -82,6 +84,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_payer_manage);
+        metaManager = new KeyStoreManager(this);
         book = new AddressBookManager(this);
 
         rv = findViewById(R.id.rv_payer);
@@ -128,7 +131,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
     private void loadData() {
         // 展开状态在 UI 线程快照，后台线程不直接读会被 toggle 并发修改的集合
         final Map<String, Boolean> prevExpanded = new LinkedHashMap<>(expandedMap);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             List<PayerItem> data = book.loadPayerList();
             List<String> groups = AppLogDbHelper.getInstance(this).queryAllGroups();
             long id = book.getPayerMasterId();
@@ -206,7 +209,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
                 tvSummaryEnabled.setText(String.valueOf(fEnabled));
                 tvSummaryGroups.setText(String.valueOf(fGroups));
             });
-        }).start();
+        });
     }
 
     /** 按展开态把完整行集摊平成可见行集：分组标题常驻，组内行只在展开时进入 */
@@ -270,7 +273,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
             return;
         }
         bulkRunning = true;
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             boolean failed = false;
             for (PayerItem it : targets) {
                 boolean want = selectAll || !it.enabled;
@@ -290,7 +293,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
                 }
                 loadData();   // 重拉一次：开关与概览统计都以库里真实值为准
             });
-        }).start();
+        });
     }
 
     private void attachDrag() {
@@ -347,7 +350,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
         for (PayerAdapter.Row r : allRows) {
             if (r.type == PayerAdapter.Row.TYPE_ITEM) ids.add(r.item.id);
         }
-        new Thread(() -> book.savePayerSortOrder(ids)).start();
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> book.savePayerSortOrder(ids));
     }
 
     @Override
@@ -388,7 +391,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
                 getString(R.string.payer_delete_title),
                 getString(R.string.payer_delete_msg_fmt, item.label(), shortAddr(item.address)),
                 getString(R.string.payer_delete_confirm_btn),
-                () -> new Thread(() -> {
+                () -> com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                     book.deletePayer(item.id);
                     runOnUiThread(() -> {
                         Toast.makeText(this, wasMaster
@@ -396,7 +399,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
                                 : R.string.toast_key_deleted, Toast.LENGTH_SHORT).show();
                         loadData();
                     });
-                }).start(),
+                }),
                 getString(R.string.btn_cancel), null);
     }
 
@@ -410,7 +413,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
         // 先改内存，保证后续 rebind 读到的都是新值
         item.enabled = enabled;
         refreshSummaryCounts();
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             boolean ok = true;
             try {
                 book.setPayerEnabled(item.id, enabled);
@@ -425,7 +428,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
                 adapter.notifyDataSetChanged();
                 Toast.makeText(this, R.string.toast_enabled_save_failed, Toast.LENGTH_SHORT).show();
             });
-        }).start();
+        });
     }
 
     // endregion
@@ -498,12 +501,12 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
             int pos = spGroup.getSelectedItemPosition();
             final String groupNo = (pos <= 0 || pos >= options.size()) ? "" : options.get(pos);
             final char[] cryptoKey = pwdStr.toCharArray();
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 // 支付方自己有独立的加密密码：拿库里第一条支付方密文试解，
                 // 解开才说明密码对，避免存进去到批量转账时才报解密失败
                 try {
                     // 试解用的是弹窗里现输的密码：走会话门会让会话过期后永远报“密码不匹配”
-                    KeyStoreManager mgr = AppGlobal.getMetaManager();
+                    KeyStoreManager mgr = metaManager;
                     List<PayerItem> existing = book.loadPayerList();
                     if (!existing.isEmpty()) mgr.testDecrypt(existing.get(0).cipherText, cryptoKey);
                 } catch (Exception e) {
@@ -526,7 +529,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
                 } finally {
                     Arrays.fill(cryptoKey, (char) 0);
                 }
-            }).start();
+            });
         });
     }
 
@@ -656,7 +659,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
             char[] oldPwd = oldStr.toCharArray();
             char[] newPwd = newStr.toCharArray();
             btnConfirm.setEnabled(false);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     int count = book.changePayerCryptoKey(oldPwd, newPwd);
                     Arrays.fill(oldPwd, (char) 0);
@@ -677,7 +680,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
                                 Toast.LENGTH_LONG).show();
                     });
                 }
-            }).start();
+            });
         });
     }
 
@@ -740,7 +743,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
             final boolean isMaster = cbMaster.isChecked();
             final boolean masterChanged = isMaster != (currentMasterId == item.id);
             dialog.dismiss();
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     book.updatePayerMeta(item.id, newCode, newGroup);
                     if (isMaster && currentMasterId != item.id) {
@@ -759,7 +762,7 @@ public class PayerManageActivity extends BaseActivity implements PayerAdapter.Li
                     runOnUiThread(() -> Toast.makeText(this,
                             getString(R.string.toast_save_failed_fmt, msg), Toast.LENGTH_SHORT).show());
                 }
-            }).start();
+            });
         });
     }
 

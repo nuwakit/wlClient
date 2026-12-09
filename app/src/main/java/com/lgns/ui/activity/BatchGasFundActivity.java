@@ -20,7 +20,6 @@ import com.lgns.batch.BatchGasFundTask;
 import com.lgns.helper.CryptoKeyPrompt;
 import com.lgns.helper.StatusTipDialog;
 import com.lgns.manager.AddressBookManager;
-import com.lgns.manager.AppGlobal;
 import com.lgns.manager.AppLogDbHelper;
 import com.lgns.manager.KeyStoreManager;
 import com.lgns.model.ArenaConfig;
@@ -46,6 +45,9 @@ import java.util.List;
  * <p>页面只做采集、汇总与展示，真正的签名转账在 {@link BatchGasFundTask} 里完成。</p>
  */
 public class BatchGasFundActivity extends BaseActivity {
+
+    /** 元数据实例（构造注入，替代 {@code AppGlobal} 元数据静态穿透；本页仅读写元数据，不解密） */
+    private KeyStoreManager metaManager;
 
     /** 分组头行 */
     private static final int VIEW_TYPE_HEADER = 0;
@@ -76,6 +78,7 @@ public class BatchGasFundActivity extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_batch_gas_fund);
+        metaManager = new KeyStoreManager(this);
 
         tvTotalNeed = findViewById(R.id.tv_total_need);
         tvProgress = findViewById(R.id.tv_progress);
@@ -111,14 +114,14 @@ public class BatchGasFundActivity extends BaseActivity {
      * 账上没钱但行先出来，用户能先看清楚「要给谁充多少」，不用等余额查完才有界面。
      */
     private void startLocalThenQuery() {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             List<BatchGasFundTask.Row> built = new ArrayList<>();
             String no = "";
             String addr = "";
             try {
                 built = BatchGasFundTask.buildRows();
                 // 读主号与清单只是元数据：会话过期也要能先把行铺出来
-                KeyStoreManager mgr = AppGlobal.getMetaManager();
+                KeyStoreManager mgr = metaManager;
                 long masterId = mgr.getMasterAccountId();
                 for (KeyStoreManager.KeyEntry e : mgr.loadKeyEntryList()) {
                     if (e.id == masterId) {
@@ -155,12 +158,12 @@ public class BatchGasFundActivity extends BaseActivity {
                 refreshSummary();
                 startQuery();
             });
-        }).start();
+        });
     }
 
     /** 逐行查余额，查一条回填一条；全部查完后补上主号的 DAI 余额与 gasPrice（汇总要用它们算预留） */
     private void startQuery() {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             BatchGasFundTask.queryBalances(rows, (done, total, row) -> runOnUiThread(() -> {
                 if (isFinishing()) return;
                 tvProgress.setText(getString(R.string.gas_fund_progress_fmt, done, total));
@@ -190,7 +193,7 @@ public class BatchGasFundActivity extends BaseActivity {
                     adapter.notifyDataSetChanged();
                 });
             }
-        }).start();
+        });
     }
 
     // endregion
@@ -356,7 +359,7 @@ public class BatchGasFundActivity extends BaseActivity {
             btnConfirm.setClickable(false);
             adapter.notifyDataSetChanged();
 
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 BatchGasFundTask.ExecResult result = null;
                 String error = null;
                 try {
@@ -391,7 +394,7 @@ public class BatchGasFundActivity extends BaseActivity {
                             getString(R.string.gas_fund_result_title), msg,
                             getString(R.string.btn_ok), this::finish, null, null);
                 });
-            }).start();
+            });
         });
     }
 

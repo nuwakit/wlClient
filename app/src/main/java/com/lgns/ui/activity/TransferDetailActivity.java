@@ -238,7 +238,7 @@ public class TransferDetailActivity extends BaseActivity {
     private void loadFee() {
         if (TextUtils.isEmpty(txHash)) return;
         pbLoading.setVisibility(View.VISIBLE);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             final TxDetail d = BlockscoutApi.fetchTxDetail(txHash);
             runOnUiThread(() -> {
                 pbLoading.setVisibility(View.GONE);
@@ -248,7 +248,7 @@ public class TransferDetailActivity extends BaseActivity {
                 tvStatusValue.setText(statusLabel(d.status));
                 if (d.confirmations > 0) tvConfirmValue.setText(String.valueOf(d.confirmations));
             });
-        }).start();
+        });
     }
 
     private String statusLabel(String status) {

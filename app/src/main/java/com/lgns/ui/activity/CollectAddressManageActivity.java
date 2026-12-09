@@ -118,7 +118,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
     private void loadData() {
         // 展开状态在 UI 线程快照，后台线程不直接读会被 toggle 并发修改的集合
         final Map<String, Boolean> prevExpanded = new LinkedHashMap<>(expandedMap);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             List<PayerItem> data = book.loadAddressList();
             List<String> groups = AppLogDbHelper.getInstance(this).queryAllGroups();
             long id = book.getReceiverMasterId();
@@ -181,7 +181,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
                 rv.setVisibility(empty ? View.GONE : View.VISIBLE);
                 tvThresholdSummary.setText(getString(R.string.collect_summary_line_fmt, fThreshold));
             });
-        }).start();
+        });
     }
 
     /** 按展开态把完整行集摊平成可见行集：分组标题常驻，组内行只在展开时进入 */
@@ -242,7 +242,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
             return;
         }
         bulkRunning = true;
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             boolean failed = false;
             for (PayerItem it : targets) {
                 boolean want = selectAll || !it.enabled;
@@ -262,7 +262,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
                 }
                 loadData();   // 重拉一次：开关与摘要都以库里真实值为准
             });
-        }).start();
+        });
     }
 
     private void attachDrag() {
@@ -319,7 +319,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
         for (PayerAdapter.Row r : allRows) {
             if (r.type == PayerAdapter.Row.TYPE_ITEM) ids.add(r.item.id);
         }
-        new Thread(() -> book.saveAddressSortOrder(ids)).start();
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> book.saveAddressSortOrder(ids));
     }
 
     @Override
@@ -359,7 +359,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
                 getString(R.string.collect_addr_delete_title),
                 getString(R.string.collect_addr_delete_msg_fmt, item.label()),
                 getString(R.string.payer_delete_confirm_btn),
-                () -> new Thread(() -> {
+                () -> com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                     book.deleteAddress(item.id);
                     runOnUiThread(() -> {
                         Toast.makeText(this, wasMaster
@@ -367,7 +367,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
                                 : R.string.toast_key_deleted, Toast.LENGTH_SHORT).show();
                         loadData();
                     });
-                }).start(),
+                }),
                 getString(R.string.btn_cancel), null);
     }
 
@@ -379,7 +379,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
     public void onToggle(PayerItem item, boolean enabled) {
         final boolean previous = item.enabled;
         item.enabled = enabled;
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             boolean ok = true;
             try {
                 book.setAddressEnabled(item.id, enabled);
@@ -393,7 +393,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
                 adapter.notifyDataSetChanged();
                 Toast.makeText(this, R.string.toast_enabled_save_failed, Toast.LENGTH_SHORT).show();
             });
-        }).start();
+        });
     }
 
     // endregion
@@ -422,14 +422,14 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
                 return;
             }
             final String normalized = CollectBookManager.normalizeThreshold(raw);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 book.setThreshold(normalized);
                 runOnUiThread(() -> {
                     Toast.makeText(this, R.string.collect_threshold_saved, Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
                     loadData();   // 摘要行跟着新阈值刷新
                 });
-            }).start();
+            });
         });
     }
 
@@ -519,7 +519,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
             final String groupNo = (pos <= 0 || pos >= options.size()) ? "" : options.get(pos);
             final boolean isMaster = cbMaster.getVisibility() == View.VISIBLE && cbMaster.isChecked();
             tvError.setVisibility(View.GONE);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     long savedId;
                     if (item == null) {
@@ -550,7 +550,7 @@ public class CollectAddressManageActivity extends BaseActivity implements PayerA
                         tvError.setText(msg);
                     });
                 }
-            }).start();
+            });
         });
     }
 

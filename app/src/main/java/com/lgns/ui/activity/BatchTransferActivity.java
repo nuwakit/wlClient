@@ -145,7 +145,7 @@ public class BatchTransferActivity extends BaseActivity {
         }
 
         // 阶段一：只读库（分配模式/接收方名单与比例、数额/出资方），马上就能渲染出来
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             ArenaConfig.loadConfig(this);
             AddressBookManager book = new AddressBookManager(this);
             List<BatchTransferTask.Row> built = BatchTransferTask.buildRows(book.loadEnabledAddressList());
@@ -157,7 +157,7 @@ public class BatchTransferActivity extends BaseActivity {
                 applyLocal(built, master, sum);
                 queryChain(seq);
             });
-        }).start();
+        });
     }
 
     private void applyLocal(List<BatchTransferTask.Row> data, PayerItem master, BigDecimal sum) {
@@ -204,7 +204,7 @@ public class BatchTransferActivity extends BaseActivity {
             return;
         }
         final String addr = payer.address;
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             BigInteger flgns = null;
             BigInteger nativeBal = null;
             BigInteger price = BigInteger.ZERO;
@@ -231,7 +231,7 @@ public class BatchTransferActivity extends BaseActivity {
                 if (isFinishing() || isDestroyed() || seq != loadSeq) return;
                 applyChain(fFlgns, fNative, fPrice, fErr);
             });
-        }).start();
+        });
     }
 
     private void applyChain(BigInteger flgns, BigInteger nativeBal, BigInteger price, String error) {
@@ -398,7 +398,7 @@ public class BatchTransferActivity extends BaseActivity {
             // 头部计数位置改显示「转账中…」
             adapter.notifyDataSetChanged();
 
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 BatchTransferTask.Result result = null;
                 String error = null;
                 try {
@@ -429,7 +429,7 @@ public class BatchTransferActivity extends BaseActivity {
                             getString(R.string.transfer_result_title), msg,
                             getString(R.string.btn_ok), () -> reload(), null, null);
                 });
-            }).start();
+            });
         });
     }
 

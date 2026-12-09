@@ -14,7 +14,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.lgns.R;
 import com.lgns.batch.BatchFundTask;
 import com.lgns.helper.StatusTipDialog;
-import com.lgns.manager.AppGlobal;
 import com.lgns.manager.KeyStoreManager;
 import com.lgns.model.ArenaConfig;
 import com.lgns.model.KeyListItem;
@@ -36,6 +35,9 @@ import java.util.Locale;
  * 避免出现列表与错误提示同时可见的自相矛盾界面。</p>
  */
 public class BatchFundConfirmActivity extends BaseActivity {
+
+    /** 元数据实例（构造注入，替代 {@code AppGlobal} 元数据静态穿透；本页仅读写元数据，不解密） */
+    private KeyStoreManager metaManager;
 
     /** 加载中：列表未出，中央显示转圈 */
     private static final int STATE_LOADING = 0;
@@ -69,6 +71,7 @@ public class BatchFundConfirmActivity extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_batch_fund_confirm);
+        metaManager = new KeyStoreManager(this);
 
         tvHeaderCount = findViewById(R.id.tv_header_count);
         tvDegradedTip = findViewById(R.id.tv_degraded_tip);
@@ -116,7 +119,7 @@ public class BatchFundConfirmActivity extends BaseActivity {
      * 这样账号多时不会先被空屏盖住，用户能先看到“要给谁充值”。
      */
     private void startLocalThenQuery() {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             List<KeyListItem> items;
             String localMasterNo = "";
             String localMasterAddr = "";
@@ -124,7 +127,7 @@ public class BatchFundConfirmActivity extends BaseActivity {
             try {
                 items = buildSourceItems();
                 // 主号 id 只是元数据，不因会话过期而读不到
-                masterId = AppGlobal.getMetaManager().getMasterAccountId();
+                masterId = metaManager.getMasterAccountId();
                 for (KeyListItem it : items) {
                     if (it.keyId == masterId) {
                         localMasterAddr = it.address == null ? "" : it.address;
@@ -149,7 +152,7 @@ public class BatchFundConfirmActivity extends BaseActivity {
                 renderLocalRows(fItems, fMasterId, fNo, fAddr);
                 startQuery(fItems);
             });
-        }).start();
+        });
     }
 
     // 本地数据先行：只填展示性字段，金额类全部占位
@@ -206,7 +209,7 @@ public class BatchFundConfirmActivity extends BaseActivity {
             tvHeaderCount.setText(getString(R.string.fund_progress_pill_fmt, 0, fundList.size()));
         }
 
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             BatchFundTask.FundPreviewResult preview;
             try {
                 List<KeyListItem> src = prebuilt != null ? prebuilt : buildSourceItems();
@@ -226,12 +229,12 @@ public class BatchFundConfirmActivity extends BaseActivity {
                 if (isFinishing() || isDestroyed()) return;
                 applyPreview(fPreview);
             });
-        }).start();
+        });
     }
 
     // 与主界面同源：库里按 sort_order 返回，编号规则与列表一致
     private List<KeyListItem> buildSourceItems() throws Exception {
-        KeyStoreManager mgr = AppGlobal.getMetaManager();
+        KeyStoreManager mgr = metaManager;
         List<KeyStoreManager.KeyEntry> entries = mgr.loadKeyEntryList();
         List<KeyListItem> items = new ArrayList<>(entries.size());
         for (int i = 0; i < entries.size(); i++) {

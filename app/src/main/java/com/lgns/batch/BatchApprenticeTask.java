@@ -11,7 +11,6 @@ import org.web3j.protocol.Web3j;
 import org.web3j.protocol.core.DefaultBlockParameterName;
 
 import java.math.BigInteger;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -80,10 +79,8 @@ public final class BatchApprenticeTask {
 
         // 一次性加载私钥表建索引：逐条查库会让 N 个账号多 N 次 IO
         KeyStoreManager mgr = AppGlobal.getKeyStoreManager();
-        Map<Long, KeyStoreManager.KeyEntry> keyMap = new HashMap<>();
-        for (KeyStoreManager.KeyEntry k : mgr.loadKeyEntryList()) {
-            keyMap.put(k.id, k);
-        }
+        Map<Long, KeyStoreManager.KeyEntry> keyMap = BatchKeySupport.buildKeyMap(mgr);
+        final BatchKeySupport.Logger lg = (cb == null) ? null : (m -> cb.onLog(m));
 
         Web3j web3j = Web3AndroidUtil.dialAny();
         try {
@@ -96,32 +93,12 @@ public final class BatchApprenticeTask {
                     break;
                 }
 
-                // 私钥引用必须还能解出来：私钥被删时只记这一条的失败，不影响其它账号
-                KeyStoreManager.KeyEntry entry = keyMap.get(r.keyId);
-                if (entry == null || entry.cipherText == null || entry.cipherText.isEmpty()) {
-                    result.failed++;
-                    if (cb != null) cb.onLog("❌ " + r.code + " 失败：私钥缺失（可能已在私钥管理删除）");
-                    continue;
-                }
-                String pk;
-                ECKeyPair keyPair;
-                String fromAddr;
-                try {
-                    pk = mgr.decryptCipherText(entry.cipherText, keyPwd);
-                    keyPair = Web3AndroidUtil.pkToKeyPair(pk);
-                    fromAddr = Web3AndroidUtil.getAddress(keyPair);
-                } catch (Exception e) {
-                    result.failed++;
-                    if (cb != null) cb.onLog("❌ " + r.code + " 失败：解密出错 " + Web3AndroidUtil.safeMessage(e));
-                    continue;
-                }
-                // 引用行里存的是导入时的快照地址：与实际解密出的地址对不上就不发，防止串号拜错人
-                if (r.address != null && !r.address.isEmpty()
-                        && !r.address.equalsIgnoreCase(fromAddr)) {
-                    result.failed++;
-                    if (cb != null) cb.onLog("❌ " + r.code + " 失败：私钥地址与导入时不一致，已跳过");
-                    continue;
-                }
+                // 解析私钥引用并校验：缺失 / 解密出错 / 地址串号三类失败的判定与文案见 BatchKeySupport
+                BatchKeySupport.Account acc = BatchKeySupport.resolve(keyMap, mgr,
+                        r.keyId, keyPwd, r.code, r.address, () -> result.failed++, lg);
+                if (acc == null) continue;
+                ECKeyPair keyPair = acc.keyPair;
+                String fromAddr = acc.fromAddr;
 
                 try {
                     // 现查最新拜师状态：一次性绑定，状态决定这一笔是该跳过、该失败还是该发

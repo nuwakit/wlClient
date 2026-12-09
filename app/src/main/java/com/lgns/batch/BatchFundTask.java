@@ -19,6 +19,7 @@ import com.lgns.contract.BlockscoutApi;
 import com.lgns.model.ArenaConfig;
 import com.lgns.model.KeyListItem;
 import com.lgns.task.TaskLogCallback;
+import com.lgns.util.AppExecutors;
 import com.lgns.util.Web3AndroidUtil;
 
 /**
@@ -67,7 +68,7 @@ public class BatchFundTask {
         }
         buttonController.setRunning(true);
 
-        new Thread(() -> {
+        AppExecutors.get().networkIO().execute(() -> {
             try {
                 KeyStoreManager mgr = AppGlobal.getKeyStoreManager();
                 long masterId = mgr.getMasterAccountId();
@@ -99,7 +100,7 @@ public class BatchFundTask {
             } catch (Exception e) {
                 showFundErrorDialog(activity, dialogHelper, buttonController, e);
             }
-        }).start();
+        });
     }
 
     /**
@@ -584,7 +585,7 @@ public class BatchFundTask {
                                               List<String> addrs, List<String> labels,
                                               char[] pwdCharArray,
                                               ButtonStateController buttonController) {
-        new Thread(() -> {
+        AppExecutors.get().networkIO().execute(() -> {
             try {
                 String masterPk = ksMgr.decryptCipherText(masterEntry.cipherText, pwdCharArray);
                 ECKeyPair masterKeyPair = Web3AndroidUtil.pkToKeyPair(masterPk);
@@ -633,7 +634,7 @@ public class BatchFundTask {
                 Arrays.fill(pwdCharArray, (char) 0);
                 activity.runOnUiThread(() -> buttonController.setRunning(false));
             }
-        }).start();
+        });
     }
 
     private static void showFundErrorDialog(Activity activity, MainDialogHelper dialogHelper,

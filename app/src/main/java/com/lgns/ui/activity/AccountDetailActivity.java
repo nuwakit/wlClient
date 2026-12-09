@@ -54,6 +54,14 @@ import java.util.Locale;
  */
 public class AccountDetailActivity extends BaseActivity implements TaskLogCallback {
 
+    /**
+     * 元数据实例（构造注入，替代 {@code AppGlobal} 元数据静态穿透）。
+     *
+     * <p>仅用于纯元数据读写（按地址定位条目）；解密仍走会话门控的 {@code AppGlobal.getKeyStoreManager()}，
+     * 任务闸门等也仍走 {@code AppGlobal}。</p>
+     */
+    private KeyStoreManager metaManager;
+
     public static final String EXTRA_ADDRESS = "extra_address";
     public static final String EXTRA_NAME = "extra_name";
     public static final String EXTRA_GROUP = "extra_group";
@@ -104,6 +112,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_account_detail);
+        metaManager = new KeyStoreManager(this);
 
         address = getIntent().getStringExtra(EXTRA_ADDRESS);
         displayName = getIntent().getStringExtra(EXTRA_NAME);
@@ -413,7 +422,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
             if (destroyed) return;
             pbLoading.setVisibility(View.VISIBLE);
         });
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             Web3j web3j = null;
             try {
                 web3j = Web3AndroidUtil.dialAny();
@@ -452,7 +461,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
                     try { web3j.shutdown(); } catch (Exception ignore) {}
                 }
             }
-        }).start();
+        });
     }
 
     /** 把 playerSummary + claimable + lineagePending + 盟主令两口径(可铸/已铸) + 江湖福泽展开到各行；未查到的额度显示占位 */
@@ -672,7 +681,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
         // 把「固定补一场」写进日志，避免和主界面圈数配置混淆
         logOp(isEnter ? "ENTER" : "CLAIM", getString(isEnter
                 ? R.string.detail_log_enter_single : R.string.detail_log_claim_start));
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
                 if (isEnter) {
                     BatchEnterTask.batchEnterAllRoundsResume(
@@ -694,7 +703,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
                     loadData();
                 });
             }
-        }).start();
+        });
     }
 
     /**
@@ -707,7 +716,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
      * 清密码 → 关连接 → 放闸门 → 判存活 → 刷 UI。</p>
      */
     private void startMintTask(final KeyListItem keyItem, final char[] pwd) {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             Web3j web3j = null;
             final String keyNo = displayNo(keyItem);
             try {
@@ -749,7 +758,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
                     loadData();
                 });
             }
-        }).start();
+        });
     }
 
     /**
@@ -761,7 +770,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
      * 收尾顺序与 {@link #startSingleTask} 一致：清密码 → 关连接 → 放闸门 → 判存活 → 刷 UI。</p>
      */
     private void startFuzeTask(final KeyListItem keyItem, final char[] pwd) {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             Web3j web3j = null;
             final String keyNo = displayNo(keyItem);
             try {
@@ -804,7 +813,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
                     loadData();
                 });
             }
-        }).start();
+        });
     }
 
     /**
@@ -839,7 +848,7 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
     private KeyListItem resolveKeyItemByAddress() {
         if (address == null) return null;
         try {
-            KeyStoreManager mgr = AppGlobal.getMetaManager();
+            KeyStoreManager mgr = metaManager;
             List<KeyStoreManager.KeyEntry> list = mgr.loadKeyEntryList();
             String target = address.toLowerCase(Locale.US);
             for (KeyStoreManager.KeyEntry e : list) {
@@ -881,8 +890,8 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
         // 用户主动触发的入场/领取才落库，逻辑与主界面一致；内容加【详情】前缀，日志管理页可区分来源
         final String dbMsg = getString(R.string.detail_log_prefix) + msg;
         // 落库用 Application Context：页面销毁后任务线程仍会写日志，不能拿已销毁的 Activity
-        new Thread(() -> AppLogDbHelper.getInstance(getApplicationContext())
-                .insertLog(safeKeyNo, safeType, dbMsg, timeMs)).start();
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> AppLogDbHelper.getInstance(getApplicationContext())
+                .insertLog(safeKeyNo, safeType, dbMsg, timeMs));
     }
 
     private void appendLogToUi(final String safeKeyNo, final String msg, final long timeMs) {

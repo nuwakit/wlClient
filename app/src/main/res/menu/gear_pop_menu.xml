@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:title="密钥管理" android:enabled="false"/>
-    <item android:id="@+id/menu_add_key" android:title="添加密钥"/>
-    <item android:id="@+id/menu_refresh_list" android:title="刷新密钥列表"/>
-    <item android:id="@+id/menu_remove_selected" android:title="删除选中密钥"/>
-    <item android:id="@+id/menu_clear_all_key" android:title="清空全部密钥"/>
+    <item android:title="@string/menu_header_key_manage" android:enabled="false"/>
+    <item android:id="@+id/menu_add_key" android:title="@string/menu_add_key"/>
+    <item android:id="@+id/menu_refresh_list" android:title="@string/menu_refresh_list"/>
+    <item android:id="@+id/menu_remove_selected" android:title="@string/menu_remove_selected"/>
+    <item android:id="@+id/menu_clear_all_key" android:title="@string/menu_clear_all_key"/>
 
-    <item android:title="分组管理" android:enabled="false"/>
-    <item android:id="@+id/menu_add_group" android:title="添加分组"/>
-    <item android:id="@+id/menu_delete_group" android:title="删除分组"/>
-    <item android:id="@+id/menu_rename_group" android:title="重命名分组"/>
+    <item android:title="@string/menu_header_group_manage" android:enabled="false"/>
+    <item android:id="@+id/menu_add_group" android:title="@string/menu_add_group"/>
+    <item android:id="@+id/menu_delete_group" android:title="@string/menu_delete_group"/>
+    <item android:id="@+id/menu_rename_group" android:title="@string/menu_rename_group"/>
 
-    <item android:title="日志管理" android:enabled="false"/>
-    <item android:id="@+id/menu_view_log" android:title="查看日志(最新优先)"/>
+    <item android:title="@string/menu_header_log_manage" android:enabled="false"/>
+    <item android:id="@+id/menu_view_log" android:title="@string/menu_view_log"/>
 
-    <item android:title="自动清除配置" android:enabled="false"/>
-    <item android:id="@+id/menu_sys_schedule_setting" android:title="自动清除配置"/>
+    <item android:title="@string/menu_header_sys_config" android:enabled="false"/>
+    <item android:id="@+id/menu_sys_schedule_setting" android:title="@string/menu_sys_schedule_setting"/>
 
-    <item android:title="竞技场入场模式" android:enabled="false"/>
-    <item android:id="@+id/menu_mode_flexible" android:title="能打就打(过滤不可执行账号)"/>
-    <item android:id="@+id/menu_mode_together" android:title="等齐再打(全部模拟通过才提交)"/>
+    <item android:title="@string/menu_header_enter_mode" android:enabled="false"/>
+    <item android:id="@+id/menu_mode_flexible" android:title="@string/menu_mode_flexible"/>
+    <item android:id="@+id/menu_mode_together" android:title="@string/menu_mode_together"/>
 
-    <item android:title="锦标赛统计" android:enabled="false"/>
-    <item android:id="@+id/menu_championship_stats" android:title="查看锦标赛统计"/>
+    <item android:title="@string/menu_header_championship_stats" android:enabled="false"/>
+    <item android:id="@+id/menu_championship_stats" android:title="@string/menu_championship_stats"/>
 </menu>

@@ -135,7 +135,7 @@ public class BatchCollectActivity extends BaseActivity {
         }
 
         // 阶段一：只读库（阈值/主接收方/启用的归集支付方），马上就能渲染出来
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             CollectBookManager book = new CollectBookManager(this);
             thresholdTokens = book.getThreshold();
             PayerItem master = book.getReceiverMaster();
@@ -155,7 +155,7 @@ public class BatchCollectActivity extends BaseActivity {
                 applyLocal(built, fMaster);
                 queryChain(seq);
             });
-        }).start();
+        });
     }
 
     private void applyLocal(List<BatchCollectTask.Row> data, PayerItem master) {
@@ -189,7 +189,7 @@ public class BatchCollectActivity extends BaseActivity {
         }
         final List<BatchCollectTask.Row> targets = new ArrayList<>(rows);
         final BigInteger keep = thresholdWei;
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             String error = null;
             Web3j w3 = null;
             try {
@@ -212,7 +212,7 @@ public class BatchCollectActivity extends BaseActivity {
                 if (isFinishing() || isDestroyed() || seq != loadSeq) return;
                 applyChain(fErr);
             });
-        }).start();
+        });
     }
 
     private void applyChain(String error) {
@@ -340,7 +340,7 @@ public class BatchCollectActivity extends BaseActivity {
             adapter.notifyDataSetChanged();
 
             final String toAddr = receiver.address;
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 BatchCollectTask.Result result = null;
                 String error = null;
                 try {
@@ -371,7 +371,7 @@ public class BatchCollectActivity extends BaseActivity {
                             getString(R.string.collect_result_title), msg,
                             getString(R.string.btn_ok), this::reload, null, null);
                 });
-            }).start();
+            });
         });
     }
 

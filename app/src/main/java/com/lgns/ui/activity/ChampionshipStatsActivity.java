@@ -89,7 +89,7 @@ public class ChampionshipStatsActivity extends BaseActivity {
         rvStatsList.setLayoutManager(new LinearLayoutManager(this));
         rvStatsList.setAdapter(adapter);
 
-        new Thread(this::loadData).start();
+        com.lgns.util.AppExecutors.get().networkIO().execute(this::loadData);
     }
 
     // endregion

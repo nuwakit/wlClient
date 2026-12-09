@@ -101,7 +101,7 @@ public class MandateStatsActivity extends BaseActivity {
         pbLoading.setVisibility(View.VISIBLE);
         svResult.setVisibility(View.GONE);
         layoutEmpty.setVisibility(View.GONE);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             ArenaContractApi.MandateGrid grid = null;
             boolean dialFail = false;
             Web3j web3j = null;
@@ -145,7 +145,7 @@ public class MandateStatsActivity extends BaseActivity {
                 }
                 svResult.setVisibility(View.VISIBLE);
             });
-        }).start();
+        });
     }
 
     /** 渲染 36 宫格：表头 + 计数格；单格枚数达 15/28/36 用绿/橙/红背景，被点选的格子整格变选中背景色 */

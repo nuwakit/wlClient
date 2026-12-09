@@ -4,7 +4,6 @@ import android.app.Activity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import com.lgns.manager.AppGlobal;
 import com.lgns.manager.AppLogDbHelper;
 import com.lgns.manager.KeyStoreManager;
 import com.lgns.model.ArenaConfig;
@@ -39,11 +38,11 @@ public class MainDataLoader {
      */
     public static void refreshCipherKeyList(Activity activity, TaskLogCallback callback,
                                              List<KeyListItem> keyListItemList) {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
                 // 主界面清单只读元数据（编号/地址/分组/启用），不需要解密会话：
                 // 用会话实例会在空闲超时后抛异常，导致刷新整段失败
-                KeyStoreManager mgr = AppGlobal.getMetaManager();
+                KeyStoreManager mgr = new KeyStoreManager(activity);
                 List<KeyStoreManager.KeyEntry> originEntryList = mgr.loadKeyEntryList();
                 // 历史迁移/并发写入可能留下同 id 多条，先收敛再排序，否则界面上会出现重复行
                 List<KeyStoreManager.KeyEntry> unique = removeDuplicates(originEntryList);
@@ -54,7 +53,7 @@ public class MainDataLoader {
             } catch (Exception e) {
                 activity.runOnUiThread(() -> callback.onLog("", "", "错误：刷新密钥列表异常：" + e.getMessage()));
             }
-        }).start();
+        });
     }
 
     /**

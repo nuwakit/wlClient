@@ -49,6 +49,9 @@ public class MainMenuHelper {
     private final SharedPreferences spAppSetting;
     private PopupWindow mPopupWindow;
 
+    /** 弹出锚点（溢出菜单按钮）：展开分组后重算窗口高度要用它定位屏幕可用区，见 {@link #computePopupHeight} */
+    private View mAnchorView;
+
     /** 菜单卡片宽度（dp），取值必须与 {@code layout_pop_menu.xml} 中的固定尺寸一致 */
     private static final int CARD_WIDTH_DP = 212;
     /** 卡片四周留给 MaterialCardView 投影的边距（dp），单边值 */
@@ -350,10 +353,11 @@ public class MainMenuHelper {
         // 窗口比卡片四周多 14dp，留给 MaterialCardView 的投影，避免阴影被窗口边界裁掉
         applyTaskRunningLock(popView);
 
+        mAnchorView = anchorView;
         int cardWidth = dp(CARD_WIDTH_DP);
         int shadowPad = dp(SHADOW_PAD_DP);
         mPopupWindow = new PopupWindow(popView, cardWidth + shadowPad * 2,
-                ViewGroup.LayoutParams.WRAP_CONTENT, true);
+                computePopupHeight(popView, anchorView), true);
         mPopupWindow.setOutsideTouchable(true);
         // 透明背景保证点外部可关闭
         mPopupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -411,9 +415,46 @@ public class MainMenuHelper {
         content.post(() -> {
             if (mPopupWindow != null && mPopupWindow.isShowing()) {
                 mPopupWindow.update(dp(CARD_WIDTH_DP) + dp(SHADOW_PAD_DP) * 2,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                        computePopupHeight(content, mAnchorView));
             }
         });
+    }
+
+    /**
+     * 计算菜单窗口高度：取「内容实际高」与「屏幕可用高」的较小者。
+     *
+     * <p>为什么不能直接用 WRAP_CONTENT：一级项已 11 个，展开分组后更高，矮屏上
+     * PopupWindow 会把超出屏幕的底部直接裁掉，用户既看不到也滚不动。这里把窗口高夹到
+     * 屏幕可用高，配合布局里的 {@code menu_scroll} ScrollView 让超出部分可滚动。</p>
+     *
+     * <p>内容高用 ScrollView 的直接子 LinearLayout 以 UNSPECIFIED 高度测量得到（不受窗口限制），
+     * 再加上下投影边距；可用高 = 屏幕高 − 锚点底边 − 顶部余量。</p>
+     */
+    private int computePopupHeight(View popView, View anchorView) {
+        if (popView == null || anchorView == null) {
+            return ViewGroup.LayoutParams.WRAP_CONTENT;
+        }
+        int shadowPad = dp(SHADOW_PAD_DP);
+        int contentH;
+        View scroll = popView.findViewById(R.id.menu_scroll);
+        if (scroll instanceof ViewGroup && ((ViewGroup) scroll).getChildCount() > 0) {
+            View list = ((ViewGroup) scroll).getChildAt(0);
+            list.measure(
+                    View.MeasureSpec.makeMeasureSpec(dp(CARD_WIDTH_DP), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            contentH = list.getMeasuredHeight() + shadowPad * 2;
+        } else {
+            popView.measure(
+                    View.MeasureSpec.makeMeasureSpec(dp(CARD_WIDTH_DP) + shadowPad * 2, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            contentH = popView.getMeasuredHeight();
+        }
+        int[] loc = new int[2];
+        anchorView.getLocationOnScreen(loc);
+        int anchorBottom = loc[1] + anchorView.getHeight();
+        int screenH = activity.getResources().getDisplayMetrics().heightPixels;
+        int avail = screenH - anchorBottom - dp(4);
+        return Math.max(dp(160), Math.min(contentH, avail));
     }
 
     /** dp 转当前屏幕像素，四舍五入避免累计误差导致窗口宽度差 1px */

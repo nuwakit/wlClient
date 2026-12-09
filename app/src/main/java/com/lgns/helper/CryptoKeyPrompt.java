@@ -128,13 +128,13 @@ public final class CryptoKeyPrompt {
             }
             final char[] key = pwd.toCharArray();
             btnConfirm.setEnabled(false);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 String err = null;
                 try {
                     // 试解只用到「密文 + 密码」，不需要解密会话：
                     // 用会话实例的话，会话一过期这里就抛 IllegalStateException，
                     // 会被当成密码错误显示出来，密码框就永远解不开了
-                    KeyStoreManager mgr = AppGlobal.getMetaManager();
+                    KeyStoreManager mgr = new KeyStoreManager(activity);
                     if (payerCipherText != null) {
                         // 支付方：用该支付方自己的密文试解
                         if (!payerCipherText.isEmpty()) mgr.testDecrypt(payerCipherText, key);
@@ -169,7 +169,7 @@ public final class CryptoKeyPrompt {
                         tvError.setVisibility(View.VISIBLE);
                     }
                 });
-            }).start();
+            });
         });
     }
 }

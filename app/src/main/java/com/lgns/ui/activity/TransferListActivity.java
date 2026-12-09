@@ -81,7 +81,7 @@ public class TransferListActivity extends BaseActivity implements TransferAdapte
         final int seq = loadSeq.incrementAndGet();
         pbLoading.setVisibility(View.VISIBLE);
         layoutEmpty.setVisibility(View.GONE);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             List<TokenTransferItem> list;
             String err = null;
             try {
@@ -113,7 +113,7 @@ public class TransferListActivity extends BaseActivity implements TransferAdapte
                             data.size()));
                 }
             });
-        }).start();
+        });
     }
 
     /**

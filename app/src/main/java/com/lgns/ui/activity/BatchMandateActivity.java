@@ -129,7 +129,7 @@ public class BatchMandateActivity extends BaseActivity {
         }
 
         // 阶段一：只读库（主接收方 / 启用的盟主令支付方），马上就能渲染出来
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             MandateBookManager book = new MandateBookManager(this);
             PayerItem master = book.getReceiverMaster();
             final List<BatchMandateTask.Row> built = new ArrayList<>();
@@ -148,7 +148,7 @@ public class BatchMandateActivity extends BaseActivity {
                 applyLocal(built, fMaster);
                 queryChain(seq);
             });
-        }).start();
+        });
     }
 
     private void applyLocal(List<BatchMandateTask.Row> data, PayerItem master) {
@@ -179,7 +179,7 @@ public class BatchMandateActivity extends BaseActivity {
             return;
         }
         final List<BatchMandateTask.Row> targets = new ArrayList<>(rows);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             String error = null;
             Web3j w3 = null;
             try {
@@ -199,7 +199,7 @@ public class BatchMandateActivity extends BaseActivity {
                 if (isFinishing() || isDestroyed() || seq != loadSeq) return;
                 applyChain(fErr);
             });
-        }).start();
+        });
     }
 
     private void applyChain(String error) {
@@ -340,7 +340,7 @@ public class BatchMandateActivity extends BaseActivity {
             adapter.notifyDataSetChanged();
 
             final String toAddr = receiver.address;
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 BatchMandateTask.Result result = null;
                 String error = null;
                 try {
@@ -371,7 +371,7 @@ public class BatchMandateActivity extends BaseActivity {
                             getString(R.string.batch_mandate_result_title), msg,
                             getString(R.string.btn_ok), this::reload, null, null);
                 });
-            }).start();
+            });
         });
     }
 

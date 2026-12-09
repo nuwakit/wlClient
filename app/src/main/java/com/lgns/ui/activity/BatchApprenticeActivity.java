@@ -130,7 +130,7 @@ public class BatchApprenticeActivity extends BaseActivity {
         }
 
         // 阶段一：只读库（主师傅/启用的门徒），马上就能渲染出来
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             ApprenticeBookManager book = new ApprenticeBookManager(this);
             PayerItem m = book.getMasterMaster();
             final List<BatchApprenticeTask.Row> built = new ArrayList<>();
@@ -149,7 +149,7 @@ public class BatchApprenticeActivity extends BaseActivity {
                 applyLocal(built, fMaster);
                 queryChain(seq);
             });
-        }).start();
+        });
     }
 
     private void applyLocal(List<BatchApprenticeTask.Row> data, PayerItem m) {
@@ -180,7 +180,7 @@ public class BatchApprenticeActivity extends BaseActivity {
             return;
         }
         final List<BatchApprenticeTask.Row> targets = new ArrayList<>(rows);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             String error = null;
             Web3j w3 = null;
             try {
@@ -200,7 +200,7 @@ public class BatchApprenticeActivity extends BaseActivity {
                 if (isFinishing() || isDestroyed() || seq != loadSeq) return;
                 applyChain(fErr);
             });
-        }).start();
+        });
     }
 
     private void applyChain(String error) {
@@ -328,7 +328,7 @@ public class BatchApprenticeActivity extends BaseActivity {
             adapter.notifyDataSetChanged();
 
             final String toMaster = master.address;
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 BatchApprenticeTask.Result result = null;
                 String error = null;
                 try {
@@ -359,7 +359,7 @@ public class BatchApprenticeActivity extends BaseActivity {
                             getString(R.string.apprentice_result_title), msg,
                             getString(R.string.btn_ok), this::reload, null, null);
                 });
-            }).start();
+            });
         });
     }
 

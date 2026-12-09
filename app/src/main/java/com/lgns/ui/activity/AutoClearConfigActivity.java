@@ -141,7 +141,7 @@ public class AutoClearConfigActivity extends BaseActivity {
             btnConfirm.setEnabled(false);
             btnCancel.setEnabled(false);
             btnConfirm.setText(R.string.db_init_running);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     AppLogDbHelper.getInstance(getApplicationContext()).recreateTablesExceptGroups();
                     runOnUiThread(() -> {
@@ -159,7 +159,7 @@ public class AutoClearConfigActivity extends BaseActivity {
                                 Toast.LENGTH_LONG).show();
                     });
                 }
-            }).start();
+            });
         });
 
         // 取消只关闭弹窗，不触发任何数据变更

@@ -416,4 +416,25 @@
     <string name="detail_log_claim_start">开始单号领取：依次领取甲子/师徒/擂台并扫入钱包</string>
     <string name="detail_chain_failed_fmt">链上数据加载失败：%1$s</string>
 
+    <!-- ══════════ 齿轮弹菜单 menu/gear_pop_menu ══════════ -->
+    <!-- 分组标题不可点（enabled=false）仅作分区；可点项的 key 与控件 id 一一对应，改文案不碰逻辑 -->
+    <string name="menu_header_key_manage">密钥管理</string>
+    <string name="menu_add_key">添加密钥</string>
+    <string name="menu_refresh_list">刷新密钥列表</string>
+    <string name="menu_remove_selected">删除选中密钥</string>
+    <string name="menu_clear_all_key">清空全部密钥</string>
+    <string name="menu_header_group_manage">分组管理</string>
+    <string name="menu_add_group">添加分组</string>
+    <string name="menu_delete_group">删除分组</string>
+    <string name="menu_rename_group">重命名分组</string>
+    <string name="menu_header_log_manage">日志管理</string>
+    <string name="menu_view_log">查看日志(最新优先)</string>
+    <string name="menu_header_sys_config">自动清除配置</string>
+    <string name="menu_sys_schedule_setting">自动清除配置</string>
+    <string name="menu_header_enter_mode">竞技场入场模式</string>
+    <string name="menu_mode_flexible">能打就打(过滤不可执行账号)</string>
+    <string name="menu_mode_together">等齐再打(全部模拟通过才提交)</string>
+    <string name="menu_header_championship_stats">锦标赛统计</string>
+    <string name="menu_championship_stats">查看锦标赛统计</string>
+
 </resources>

@@ -24,7 +24,6 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.lgns.R;
 import com.lgns.helper.StatusTipDialog;
 import com.lgns.manager.AddressBookManager;
-import com.lgns.manager.AppGlobal;
 import com.lgns.manager.AppLogDbHelper;
 import com.lgns.manager.KeyStoreManager;
 import com.lgns.model.AddressItem;
@@ -56,6 +55,9 @@ import java.util.Map;
  * </ul>
  */
 public class AddressManageActivity extends BaseActivity implements AddressAdapter.Listener {
+
+    /** 元数据实例（构造注入，替代 {@code AppGlobal} 元数据静态穿透；本页仅读写元数据，不解密） */
+    private KeyStoreManager metaManager;
 
     // region 视图与数据
 
@@ -95,6 +97,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_address_manage);
+        metaManager = new KeyStoreManager(this);
         book = new AddressBookManager(this);
 
         rv = findViewById(R.id.rv_address);
@@ -141,7 +144,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
     private void loadData() {
         // 展开状态在 UI 线程快照，后台线程不直接读会被 toggle 并发修改的集合
         final Map<String, Boolean> prevExpanded = new LinkedHashMap<>(expandedMap);
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             List<AddressItem> data = book.loadAddressList();
             List<String> groups = AppLogDbHelper.getInstance(this).queryAllGroups();
             BigDecimal used = book.enabledRatioSum(-1);
@@ -211,7 +214,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
                 tvRatioSummary.setText(amountLine == null
                         ? summaryLine : summaryLine + "\n" + amountLine);
             });
-        }).start();
+        });
     }
 
     /** 按展开态把完整行集摊平成可见行集：分组标题常驻，组内行只在展开时进入 */
@@ -272,7 +275,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
             return;
         }
         bulkRunning = true;
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             String errMsg = null;
             try {
                 for (AddressItem it : targets) {
@@ -290,7 +293,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
                 if (fErr != null) Toast.makeText(this, fErr, Toast.LENGTH_LONG).show();
                 loadData();   // 重拉一次：开关与占用汇总都以库里真实值为准
             });
-        }).start();
+        });
     }
 
     /**
@@ -351,7 +354,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
         for (AddressAdapter.Row r : allRows) {
             if (r.type == AddressAdapter.Row.TYPE_ITEM) ids.add(r.item.id);
         }
-        new Thread(() -> book.saveAddressSortOrder(ids)).start();
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> book.saveAddressSortOrder(ids));
     }
 
     @Override
@@ -378,13 +381,13 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
                 getString(R.string.addr_delete_title),
                 getString(R.string.addr_delete_msg_fmt, item.address),
                 getString(R.string.btn_delete),
-                () -> new Thread(() -> {
+                () -> com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                     book.deleteAddress(item.id);
                     runOnUiThread(() -> {
                         Toast.makeText(this, R.string.toast_key_deleted, Toast.LENGTH_SHORT).show();
                         loadData();
                     });
-                }).start(),
+                }),
                 getString(R.string.btn_cancel), null);
     }
 
@@ -394,7 +397,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
      */
     @Override
     public void onToggle(AddressItem item, boolean enabled) {
-        new Thread(() -> {
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
             try {
                 book.setAddressEnabled(item.id, enabled);
                 runOnUiThread(this::loadData);
@@ -406,7 +409,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
                     loadData();
                 });
             }
-        }).start();
+        });
     }
 
     // endregion
@@ -510,11 +513,11 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
         rvKeys.setAdapter(pickAdapter);
 
         // 读私钥列表 + 判定地址是否已在接收方表都涉及查库，放后台线程再回来灌数据
-        new Thread(() -> {
-            // 纯元数据读取走 getMetaManager：loadKeyEntryList 只用 SQLite、不碰密码，
+        com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
+            // 纯元数据读取走注入的 metaManager：loadKeyEntryList 只用 SQLite、不碰密码，
             // 会话过期/直启未解锁时照常返回，不像 getKeyStoreManager 那样抛「会话已过期」
             final List<KeyStoreManager.KeyEntry> keys =
-                    AppGlobal.getMetaManager().loadKeyEntryList();
+                    metaManager.loadKeyEntryList();
             final List<PickRow> rows = new ArrayList<>();
             for (KeyStoreManager.KeyEntry k : keys) {
                 PickRow pr = new PickRow(k);
@@ -532,7 +535,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
                 rvKeys.setVisibility(empty ? View.GONE : View.VISIBLE);
                 tvImportEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
             });
-        }).start();
+        });
 
         // 全选/反选只作用于可勾选行：已导入的永远保持灰着
         view.findViewById(R.id.dlg_sel_all).setOnClickListener(v -> {
@@ -564,7 +567,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
             // 编号与分组沿用私钥记录（与归集支付方导入同口径），比例与数额用右上角默认值
             final String ratio = book.getRatioDefault();
             final String amount = book.getAmountDefault();
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 int ok = 0;
                 String err = null;
                 for (KeyStoreManager.KeyEntry k : selected) {
@@ -593,7 +596,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
                     }
                     loadData();
                 });
-            }).start();
+            });
         });
     }
 
@@ -680,7 +683,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
             int pos = spGroup.getSelectedItemPosition();
             String groupNo = (pos <= 0 || pos >= options.size()) ? "" : options.get(pos);
             tvError.setVisibility(View.GONE);
-            new Thread(() -> {
+            com.lgns.util.AppExecutors.get().networkIO().execute(() -> {
                 try {
                     if (editing == null) {
                         book.addAddress(code, groupNo, addr, ratio, amount);
@@ -698,7 +701,7 @@ public class AddressManageActivity extends BaseActivity implements AddressAdapte
                         tvError.setVisibility(View.VISIBLE);
                     });
                 }
-            }).start();
+            });
         });
     }
 

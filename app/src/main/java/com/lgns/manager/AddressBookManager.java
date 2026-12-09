@@ -32,7 +32,7 @@ import java.util.Locale;
  * <p>密码口径：支付方的密文与私钥表共用同一套加解密实现（{@link KeyStoreManager}），
  * 但密码是各自独立的一份，改支付方密码不会影响私钥。</p>
  */
-public class AddressBookManager {
+public class AddressBookManager extends BaseBookManager {
 
     // region 常量
 
@@ -67,8 +67,15 @@ public class AddressBookManager {
 
     /** 应用上下文（只用于拿 SP，不持有 Activity） */
     private final Context ctx;
-    /** 数据访问层：两张表的读写都走它 */
-    private final AppLogDbHelper db;
+
+    /**
+     * 元数据实例（构造注入，替代逐处 {@code AppGlobal} 元数据静态穿透）。
+     *
+     * <p>本类对私钥库只做元数据读写与“入参密码”的加解密（encrypt/decryptCipherText 都显式
+     * 传 cryptoKey），实例本身永不持有会话密码，因此不会绕过空闲锁定；底层 db 同为
+     * {@link AppLogDbHelper} 单例，读写目标与原实现一致。</p>
+     */
+    private final KeyStoreManager metaManager;
 
     // endregion
 
@@ -80,13 +87,9 @@ public class AddressBookManager {
      * <p>传 Activity 进来会把这个页面的生命周期拉长到管理器存活期间，造成内存泄漏。</p>
      */
     public AddressBookManager(Context ctx) {
+        super(ctx);
         this.ctx = ctx.getApplicationContext();
-        this.db = AppLogDbHelper.getInstance(ctx);
-    }
-
-    /** 数据库 NULL 统一转成空串，避免上层到处判 null */
-    private static String nz(String s) {
-        return s == null ? "" : s;
+        this.metaManager = new KeyStoreManager(this.ctx);
     }
 
     /** 地址合法性：严格 0x + 40 位十六进制（不接受大小写混合以外的写法） */
@@ -201,14 +204,7 @@ public class AddressBookManager {
      * 地址是否已存在（忽略大小写）；excludeId 用于编辑时排除自身。
      */
     public boolean addressExists(String address, long excludeId) {
-        Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT COUNT(1) FROM " + T_ADDRESS + " WHERE LOWER(address)=? AND _id<>?",
-                new String[]{nz(address).toLowerCase(Locale.ROOT), String.valueOf(excludeId)});
-        try {
-            return c.moveToFirst() && c.getInt(0) > 0;
-        } finally {
-            c.close();
-        }
+        return addressExists(T_ADDRESS, address, excludeId);
     }
 
     /** 已启用地址的比例合计；excludeId > 0 时排除该行（编辑/开启时用） */
@@ -250,13 +246,7 @@ public class AddressBookManager {
 
     /** 下一个排序值 = 当前最大值 + 1（删过记录后也不会与老行撞号） */
     private int nextAddressSortOrder() {
-        Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT IFNULL(MAX(sort_order),-1)+1 FROM " + T_ADDRESS, null);
-        try {
-            return c.moveToFirst() ? c.getInt(0) : 0;
-        } finally {
-            c.close();
-        }
+        return nextSortOrder(T_ADDRESS);
     }
 
     /**
@@ -359,19 +349,7 @@ public class AddressBookManager {
 
     /** 拖拽后整组写回排序：事务内按下标逐条 update，下标即顺序 */
     public void saveAddressSortOrder(List<Long> ids) {
-        if (ids == null || ids.isEmpty()) return;
-        SQLiteDatabase w = db.getWritableDatabase();
-        w.beginTransaction();
-        try {
-            for (int i = 0; i < ids.size(); i++) {
-                ContentValues v = new ContentValues();
-                v.put("sort_order", i);
-                w.update(T_ADDRESS, v, "_id=?", new String[]{String.valueOf(ids.get(i))});
-            }
-            w.setTransactionSuccessful();
-        } finally {
-            w.endTransaction();
-        }
+        saveSortOrder(T_ADDRESS, ids);
     }
 
     // endregion
@@ -421,25 +399,12 @@ public class AddressBookManager {
 
     /** 支付方地址是否重复（忽略大小写，excludeId 用于编辑时排除自身） */
     public boolean payerAddressExists(String address, long excludeId) {
-        Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT COUNT(1) FROM " + T_PAYER + " WHERE LOWER(address)=? AND _id<>?",
-                new String[]{nz(address).toLowerCase(Locale.ROOT), String.valueOf(excludeId)});
-        try {
-            return c.moveToFirst() && c.getInt(0) > 0;
-        } finally {
-            c.close();
-        }
+        return addressExists(T_PAYER, address, excludeId);
     }
 
     /** 下一个支付方排序值 = 当前最大值 + 1 */
     private int nextPayerSortOrder() {
-        Cursor c = db.getReadableDatabase().rawQuery(
-                "SELECT IFNULL(MAX(sort_order),-1)+1 FROM " + T_PAYER, null);
-        try {
-            return c.moveToFirst() ? c.getInt(0) : 0;
-        } finally {
-            c.close();
-        }
+        return nextSortOrder(T_PAYER);
     }
 
     /**
@@ -466,7 +431,7 @@ public class AddressBookManager {
         if (payerAddressExists(addr, -1)) throw new Exception("该私钥对应的地址已存在支付方列表");
 
         // 密码由调用方传入，与会话无关：走会话门会让会话过期后添加支付方必然失败
-        String cipher = AppGlobal.getMetaManager().encrypt(pk, cryptoKey);
+        String cipher = metaManager.encrypt(pk, cryptoKey);
         if (cipher == null || cipher.isEmpty()) throw new Exception("私钥加密失败");
 
         ContentValues v = new ContentValues();
@@ -494,17 +459,12 @@ public class AddressBookManager {
 
     /** 只改编号与分组，不动密文、地址与启用状态 */
     public void updatePayerMeta(long id, String code, String groupNo) {
-        ContentValues v = new ContentValues();
-        v.put("custom_code", nz(code).trim());
-        v.put("group_no", nz(groupNo));
-        db.getWritableDatabase().update(T_PAYER, v, "_id=?", new String[]{String.valueOf(id)});
+        updateMeta(T_PAYER, id, code, groupNo);
     }
 
     /** 只改启用状态：批量转账只会用到启用行 */
     public void setPayerEnabled(long id, boolean enabled) {
-        ContentValues v = new ContentValues();
-        v.put("enabled", enabled ? 1 : 0);
-        db.getWritableDatabase().update(T_PAYER, v, "_id=?", new String[]{String.valueOf(id)});
+        setEnabled(T_PAYER, id, enabled);
     }
 
     /**
@@ -520,7 +480,7 @@ public class AddressBookManager {
         List<PayerItem> list = loadPayerList();
         if (list.isEmpty()) throw new Exception("暂无可修改的支付方");
         List<String> plains = new ArrayList<>(list.size());
-        KeyStoreManager mgr = AppGlobal.getMetaManager();
+        KeyStoreManager mgr = metaManager;
         for (int i = 0; i < list.size(); i++) {
             PayerItem p = list.get(i);
             if (p.cipherText == null || p.cipherText.isEmpty()) {
@@ -559,40 +519,23 @@ public class AddressBookManager {
 
     /** 删支付方；若删的正好是主支付方，同时把主号重置为 -1（不自动顺移给下一个） */
     public void deletePayer(long id) {
-        db.getWritableDatabase().delete(T_PAYER, "_id=?", new String[]{String.valueOf(id)});
+        deleteById(T_PAYER, id);
         if (getPayerMasterId() == id) setPayerMasterId(-1);
     }
 
     /** 拖拽后整组写回排序：事务内按下标逐条 update */
     public void savePayerSortOrder(List<Long> ids) {
-        if (ids == null || ids.isEmpty()) return;
-        SQLiteDatabase w = db.getWritableDatabase();
-        w.beginTransaction();
-        try {
-            for (int i = 0; i < ids.size(); i++) {
-                ContentValues v = new ContentValues();
-                v.put("sort_order", i);
-                w.update(T_PAYER, v, "_id=?", new String[]{String.valueOf(ids.get(i))});
-            }
-            w.setTransactionSuccessful();
-        } finally {
-            w.endTransaction();
-        }
+        saveSortOrder(T_PAYER, ids);
     }
 
     /** 取主支付方 id；解析失败或未设置返回 -1 */
     public long getPayerMasterId() {
-        String raw = db.getMetaValue(META_PAYER_MASTER, "-1");
-        try {
-            return Long.parseLong(raw == null ? "-1" : raw.trim());
-        } catch (Exception e) {
-            return -1;
-        }
+        return getMetaMasterId(META_PAYER_MASTER);
     }
 
     /** 指定主支付方 id（传 -1 取消；实际取值时还会回落到第一个启用行） */
     public void setPayerMasterId(long id) {
-        db.putMetaValue(META_PAYER_MASTER, String.valueOf(id));
+        putMetaMasterId(META_PAYER_MASTER, id);
     }
 
     /** 出资方：优先取被指定的那条，找不到就回落到第一个启用的支付方 */
@@ -619,7 +562,7 @@ public class AddressBookManager {
         if (payer == null || payer.cipherText == null || payer.cipherText.isEmpty()) {
             throw new Exception("未设置支付方");
         }
-        return AppGlobal.getMetaManager().decryptCipherText(payer.cipherText, cryptoKey);
+        return metaManager.decryptCipherText(payer.cipherText, cryptoKey);
     }
 
     // endregion

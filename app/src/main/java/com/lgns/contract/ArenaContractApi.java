@@ -206,15 +206,7 @@ public class ArenaContractApi {
      * 是 Java 9 API，低版本 Android 的 core-oj.jar 缺失 → NoSuchMethodError 崩溃
      */
     public static BigInteger decodeUint256At(String hexWith0x, int wordIndex) {
-        if (hexWith0x == null) return BigInteger.ZERO;
-        String hex = Numeric.cleanHexPrefix(hexWith0x);
-        int from = wordIndex * 64;
-        if (hex.length() < from + 64) return BigInteger.ZERO;
-        try {
-            return new BigInteger(hex.substring(from, from + 64), 16);
-        } catch (NumberFormatException e) {
-            return BigInteger.ZERO;
-        }
+        return ArenaAbi.decodeUint256At(hexWith0x, wordIndex);
     }
 
     /**
@@ -553,7 +545,7 @@ public class ArenaContractApi {
 
     /** uint256 → 64 位 hex 字（不含 0x），手拼 calldata 统一用它，防多处重复写补零逻辑 */
     private static String wordHex(BigInteger v) {
-        return Numeric.toHexStringNoPrefixZeroPadded(v, 64);
+        return ArenaAbi.wordHex(v);
     }
 
     /** 通用 eth_call：返回原始 hex；RPC 报错抛异常，由上层归为 null（不伪造 0） */
@@ -1494,25 +1486,12 @@ public class ArenaContractApi {
      * 也不要因为一个字段把整行数据弄丢。</p>
      */
     private static BigInteger safeHexUint(String hex, int fieldIndex) {
-        try {
-            int offset = fieldIndex * 64;
-            if (offset + 64 > hex.length()) return BigInteger.ZERO;
-            return new BigInteger(hex.substring(offset, offset + 64), 16);
-        } catch (Exception e) {
-            return BigInteger.ZERO;
-        }
+        return ArenaAbi.safeHexUint(hex, fieldIndex);
     }
 
     /** 取第 {@code fieldIndex} 个字当 bool：非全 0 即 true，越界或异常回 false */
     private static boolean safeHexBool(String hex, int fieldIndex) {
-        try {
-            int offset = fieldIndex * 64;
-            if (offset + 64 > hex.length()) return false;
-            String word = hex.substring(offset, offset + 64);
-            return !"0000000000000000000000000000000000000000000000000000000000000000".equals(word);
-        } catch (Exception e) {
-            return false;
-        }
+        return ArenaAbi.safeHexBool(hex, fieldIndex);
     }
 
     /**
