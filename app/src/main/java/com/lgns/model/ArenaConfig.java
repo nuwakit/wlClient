@@ -380,19 +380,6 @@ public class ArenaConfig {
     public static final BigInteger CLAIM_GAS_RESERVE = GAS_LIMIT_CLAIM_JIAZI
             .add(GAS_LIMIT_CLAIM_LINEAGE).add(GAS_LIMIT_CLAIM_REWARDS);
 
-    /**
-     * 预检判断「DAI 够打几圈」时给领取阶段预留的 gas（实测中位数口径）。
-     *
-     * <p>取代 {@link #CLAIM_GAS_RESERVE} 在预检里的角色：后者把甲子俸按整页 64 笔硬上限（2M）计入，
-     * 那是「发送交易的保险上限」，用来估可打圈数会把额度压低一大截（俸禄多的号才偶发接近 2M，
-     * 日常领取远达不到），正是「设 6 圈只打 3 圈」看似对半的成因。实测领取三笔中位数：
-     * claimRewards 61,169 + claimLineage 98,208 + claimJiazi 138,662 ≈ 298,039，取 1.5 倍 = 447,059。</p>
-     *
-     * <p>预检按此预留仍守住「打完还能领钱」的底线，但不再误伤圈数；真正发送各 claim 仍用
-     * {@link #GAS_LIMIT_CLAIM_*} 上限，两者用途不同不要混用。</p>
-     */
-    public static final BigInteger CLAIM_GAS_MEDIAN = BigInteger.valueOf(447_059L);
-
     // endregion
 
     // region 超时与重试

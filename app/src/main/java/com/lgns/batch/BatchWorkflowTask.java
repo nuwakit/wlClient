@@ -377,8 +377,10 @@ public class BatchWorkflowTask {
                 String probe = pickPreflightProbe(addrs, summaries);
                 BigInteger perRound = ArenaContractApi.estimateEnterGasForPreflight(web3j, probe)
                         .multiply(gasPrice);
-                // 领取阶段预留改用实测中位数口径（取代整页上限 CLAIM_GAS_RESERVE），避免把可打圈数误伤到对半
-                BigInteger claimReserve = ArenaConfig.CLAIM_GAS_MEDIAN.multiply(gasPrice);
+                // 领取预留取「单笔最大领取的进块额」claimJiazi(2M)×gasPrice：三笔顺序执行、每笔按 gasUsed
+                // 扣费并退还原多余 gas，故约束是最大单笔而非三笔之和；比旧 CLAIM_GAS_RESERVE(2.5M) 降约 20%，
+                // 既守住末次领取能进块，又少误伤圈数。
+                BigInteger claimReserve = ArenaConfig.GAS_LIMIT_CLAIM_JIAZI.multiply(gasPrice);
                 for (String addr : addrs) {
                     if (Web3AndroidUtil.isCancelRequested()) break;
                     BigInteger dai;
@@ -387,7 +389,7 @@ public class BatchWorkflowTask {
                     } catch (Exception ignore) {
                         continue;   // 单号查不到按够用处理，不因一次抖动拦整批
                     }
-                    // 领取阶段也要花 DAI，先按实测中位数预留出去；否则「打得动却领不了」同样白跑
+                    // 领取阶段也要花 DAI，先按单笔最大领取进块额预留出去；否则「打得动却领不了」同样白跑
                     BigInteger usable = dai.subtract(claimReserve);
                     BigInteger afford = usable.signum() <= 0
                             ? BigInteger.ZERO : usable.divide(perRound);
