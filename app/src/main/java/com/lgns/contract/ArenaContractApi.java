@@ -1426,6 +1426,8 @@ public class ArenaContractApi {
             String data = FunctionEncoder.encode(
                     new Function("enterArena", new ArrayList<Type>(), new ArrayList<TypeReference<?>>()));
             BigInteger est = Web3AndroidUtil.estimateGas(web3j, probe, ARENA_ADDR, data); // 已 ×1.2 上浮
+            // 取大兜底：若模拟那一刻未触发结算导致 est 估低，回落到 ENTER_GAS_ESTIMATE 原值——
+            // 该保底值是「未再叠加 ×1.2」的中位数口径，方向上仍相对单次低估抬高，属保守取舍
             return est.max(ArenaConfig.ENTER_GAS_ESTIMATE);
         } catch (Exception e) {
             // revert（该号此刻不可入场）或节点抖动：回退中位数估算，不影响预检继续

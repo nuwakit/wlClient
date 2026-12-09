@@ -430,7 +430,7 @@ public class BatchWorkflowTask {
     /**
      * 预检 gas 探针选号：取「未入座 & 今日还有剩余场次」的号做 {@code eth_estimateGas}。
      *
-     * <p>这类号此刻真能打，估出的 gas 才有意义；若全批都已入座或已打满，返回 {@code null}，
+     * <p>这类号此刻真能打，估出的 gas 才有意义；若全批都已入座、已打满或门票都付不起，返回 {@code null}，
      * 由 {@link ArenaContractApi#estimateEnterGasForPreflight} 回退到 {@code ENTER_GAS_ESTIMATE}。</p>
      */
     private static String pickPreflightProbe(List<String> addrs,
@@ -440,6 +440,10 @@ public class BatchWorkflowTask {
             if (s == null) continue;
             if (s.seatedInCurrentRound) continue;
             if (s.entriesRemainingToday.signum() <= 0) continue;
+            // 门票此刻付得起才选它做探针，否则该号进不了场、eth_estimateGas 会 revert 使探针退化为回退常量；
+            // 口径与真实入场一致：奖金或钱包任一 ≥ ENTRY_FEE 即可入场（走奖金抵扣或钱包扣币）
+            if (s.prize.compareTo(ArenaConfig.ENTRY_FEE) < 0
+                    && s.walletBalance.compareTo(ArenaConfig.ENTRY_FEE) < 0) continue;
             return addr;
         }
         return null;
