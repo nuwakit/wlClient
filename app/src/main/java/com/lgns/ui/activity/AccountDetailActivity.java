@@ -531,14 +531,15 @@ public class AccountDetailActivity extends BaseActivity implements TaskLogCallba
                 ? R.color.claim_green : R.color.text_secondary));
     }
 
-    /** 盟主令两口径（可铸/已铸）：null→占位；否则「可铸 X / 已铸 Y」，可铸&gt;0 领取绿、为0 次要灰，与可领金额同色系 */
+    /** 盟主令三数值（可铸/已铸/当前）：null→占位；否则「可铸 X / 已铸 Y / 当前 Z」，可铸&gt;0 领取绿、为0 次要灰，与可领金额同色系 */
     private void setMintableCount(TextView tv, ArenaContractApi.MintCounts mc) {
         if (mc == null || mc.mintable == null) {
             tv.setText(R.string.common_placeholder);
             tv.setTextColor(getColor(R.color.text_secondary));
             return;
         }
-        tv.setText(getString(R.string.detail_mintable_value_fmt, mc.mintable, mc.minted == null ? 0 : mc.minted));
+        tv.setText(getString(R.string.detail_mintable_value_fmt, mc.mintable,
+                mc.minted == null ? 0 : mc.minted, mc.held == null ? 0 : mc.held));
         tv.setTextColor(getColor(mc.mintable > 0 ? R.color.claim_green : R.color.text_secondary));
     }
 

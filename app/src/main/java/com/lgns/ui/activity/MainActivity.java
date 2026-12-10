@@ -1306,6 +1306,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                 item.lineagePending = old.lineagePending;
                 item.mintableCount = old.mintableCount;
                 item.mintedCount = old.mintedCount;
+                item.heldCount = old.heldCount;
                 item.fuzePendingCount = old.fuzePendingCount;
                 item.fuzePendingValue = old.fuzePendingValue;
                 // 胶囊就绪态随数值一起继承：旧行第三波已查完就直接显继承来的真值，
@@ -1714,6 +1715,7 @@ public class MainActivity extends BaseActivity implements TaskLogCallback, Batch
                                 it.lineagePending = lpc;
                                 it.mintableCount = mint != null ? mint.mintable : null;
                                 it.mintedCount = mint != null ? mint.minted : null;
+                                it.heldCount = mint != null ? mint.held : null;
                                 it.fuzePendingCount = fuze != null ? fuze.pendingCount : null;
                                 it.fuzePendingValue = fuze != null ? fuze.pendingValue : null;
                                 // 第三波已跑完这行：胶囊从统一占位切到真值（单项查失败仍显占位）

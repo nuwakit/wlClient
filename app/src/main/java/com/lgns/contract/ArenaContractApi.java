@@ -283,8 +283,11 @@ public class ArenaContractApi {
     public static class MintCounts {
         /** 可铸 = 领讫俸禄笔数 − 已铸（官网「可 Mint」） */
         public Integer mintable;
-        /** 已铸 = ChampionMandate.balanceOf(地址)（官网「已 Mint」） */
+        /** 已铸 = 领讫俸禄笔数 − 可铸（used 逐笔口径，本地址铸过几笔），不是 balanceOf */
         public Integer minted;
+        /** 当前持有 = ChampionMandate.balanceOf(地址)：本地址此刻攥着的 NFT 枚数，含他人转入，
+         *  与 used 口径的「已铸」是不同数；列表胶囊「当前」用，balanceOf 查失败时为 null */
+        public Integer held;
     }
 
     /**
@@ -343,6 +346,10 @@ public class ArenaContractApi {
             MintCounts mc = new MintCounts();
             mc.mintable = mintable;
             mc.minted = Math.max(0, full - mintable);
+            // 列表胶囊新增「当前持有」：本地址此刻攥着的盟主令枚数（balanceOf，含他人转入），
+            // 与 used 口径的「已铸」不同数。单独 try——balanceOf 查失败只让 held 为 null，
+            // 不牵连已算好的可铸/已铸（胶囊仍显前两项，当前项由界面按 0 兜底）。
+            try { mc.held = callMandateBalanceOf(web3j, owner); } catch (Exception ignore) {}
             return mc;
         } catch (Exception e) {
             Log.d("RPC_DEBUG", "callMintCounts[" + owner + "] 失败：" + e.getMessage());

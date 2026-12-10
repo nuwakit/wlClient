@@ -104,8 +104,10 @@ public class AccountStatsAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         public BigInteger lineagePending;
         /** 可铸盟主令枚数（领讫俸禄笔数−已铸NFT）：第三波逐地址 jiaziPage + balanceOf 统计，未查到时为 null */
         public Integer mintableCount;
-        /** 已铸盟主令枚数（ChampionMandate.balanceOf，官网「已 Mint」）：与可铸成对回填，未查到时为 null */
+        /** 已铸盟主令枚数（领讫笔数−可铸，used 逐笔口径，本地址铸过几笔）：与可铸成对回填，未查到时为 null */
         public Integer mintedCount;
+        /** 当前持有盟主令枚数（ChampionMandate.balanceOf，含他人转入）：胶囊「当前」用，未查到时为 null */
+        public Integer heldCount;
         /** 福泽待领枚数（本期 rewardOf status=待领）：第三波逐地址 callFuzeSummary 回填，未查到时为 null */
         public Integer fuzePendingCount;
         /** 福泽待领合计（wei）：与待领枚数成对回填，口径同官网「待领 N 枚 · X fLGNS」 */
@@ -470,10 +472,13 @@ public class AccountStatsAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
             applyTag(tvTagLineage, item.lineagePending,
                     ctx.getString(R.string.account_tag_lineage_fmt, formatToken(item.lineagePending)),
                     R.string.account_tag_lineage_ph);
-            // 盟主令两口径：可铸=领讫俸禄笔数−已铸(ChampionMandate.balanceOf)、已铸=balanceOf，按枚而非金额，走独立计数着色
+            // 盟主令三数值：可铸=领讫俸禄笔数−已铸(used 逐笔)、已铸=本地址铸过几笔、当前=balanceOf 持有枚数（含转入），
+            // 均按枚而非金额，走独立计数着色；整枚胶囊以可铸是否为 null 决定占位
             applyCountTag(tvTagMint, item.mintableCount,
                     ctx.getString(R.string.account_tag_mint_fmt,
-                            item.mintableCount, item.mintedCount == null ? 0 : item.mintedCount),
+                            item.mintableCount,
+                            item.mintedCount == null ? 0 : item.mintedCount,
+                            item.heldCount == null ? 0 : item.heldCount),
                     R.string.account_tag_mint_ph);
             // 福泽待领：本期 status=待领 的枚数与合计（与官网 rewards 页同口径），未查到显占位不伪造 0
             applyCountTag(tvTagFuze, item.fuzePendingCount,

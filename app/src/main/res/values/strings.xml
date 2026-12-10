@@ -337,7 +337,7 @@
     <string name="account_tag_jiazi_fmt">甲子 %1$s</string>
     <string name="account_tag_arena_fmt">擂台 %1$s</string>
     <string name="account_tag_lineage_fmt">师徒 %1$s</string>
-    <string name="account_tag_mint_fmt">盟主令 可铸%1$d/已铸%2$d</string>
+    <string name="account_tag_mint_fmt">盟主令 可铸%1$d/已铸%2$d/当前%3$d</string>
     <string name="account_tag_fuze_fmt">福泽 待领%1$d枚·%2$s</string>
     <!-- 待领胶囊占位文案：链上数据未回填/未查到时先占位显示，与详情页占位口径一致，不伪造 0 -->
     <string name="account_tag_jiazi_ph">甲子 --</string>
@@ -371,8 +371,8 @@
     <string name="detail_label_jiazi_claimable">甲子可提 (fLGNS)</string>
     <string name="detail_label_jiazi_released">甲子已释放 (fLGNS)</string>
     <string name="detail_label_jiazi_granted">甲子累计发放 (fLGNS)</string>
-    <string name="detail_label_mintable_count">盟主令 (可铸/已铸)</string>
-    <string name="detail_mintable_value_fmt">可铸 %1$d / 已铸 %2$d</string>
+    <string name="detail_label_mintable_count">盟主令 (可铸/已铸/当前)</string>
+    <string name="detail_mintable_value_fmt">可铸 %1$d / 已铸 %2$d / 当前 %3$d</string>
     <!-- 江湖福泽四行（期数/截止/持有/待领）：口径与官网「我的盟主令」卡片一致，链路实证见 callFuzeSummary -->
     <string name="detail_label_fuze_period">福泽期数</string>
     <string name="detail_fuze_period_value_fmt">第 %1$d 期</string>
